@@ -1,0 +1,81 @@
+export type SelectValue = string | number;
+export type ModelValue = SelectValue | SelectValue[] | null;
+export interface SelectableOption { readonly disabled?: boolean | undefined }
+export function getNestedValue(object: unknown, key: string): unknown {
+  if (!key) return undefined;
+  let value = object;
+  for (const part of key.split('.')) {
+    if (!part || value === null || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, part)) return undefined;
+    value = (value as Record<string, unknown>)[part];
+  }
+  return value;
+}
+export function normalizeSelection(value: ModelValue | undefined): SelectValue[] {
+  return value == null ? [] : [...new Set(Array.isArray(value) ? value : [value])];
+}
+export function mergeOptions<T>(previous: readonly T[], incoming: readonly T[], valueOf: (option: T) => SelectValue): T[] {
+  const values = new Map<SelectValue,T>();
+  for (const option of previous) values.set(valueOf(option),option);
+  for (const option of incoming) values.set(valueOf(option),option);
+  return [...values.values()];
+}
+export function toggleSelection(model: ModelValue | undefined, value: SelectValue, multiple: boolean, toggle = true): ModelValue {
+  const selected = normalizeSelection(model);
+  if (!multiple) return toggle && selected.includes(value) ? null : value;
+  const index = selected.indexOf(value);
+  if (index >= 0) selected.splice(index,1);
+  else selected.push(value);
+  return selected;
+}
+export function toggleAllSelection(model: ModelValue | undefined, values: readonly SelectValue[]): SelectValue[] {
+  const selected = normalizeSelection(model);
+  const target = new Set(values);
+  const current = new Set(selected);
+  return [...target].every(value=>current.has(value))
+    ? selected.filter(value=>!target.has(value))
+    : [...new Set([...selected,...target])];
+}
+export function findNextEnabledIndex(options: readonly SelectableOption[], from: number, direction: 1 | -1): number {
+  if (direction !== 1 && direction !== -1) return -1;
+  if (!Number.isSafeInteger(from)) from = -1;
+  from = Math.max(-1, Math.min(options.length, from));
+  let index = (from < 0 && direction === -1 ? options.length : from) + direction;
+  while (index >= 0 && index < options.length) {
+    const option = options[index];
+    if (option && !option.disabled) return index;
+    index += direction;
+  }
+  return options[from] && !options[from].disabled ? from : -1;
+}
+export interface VirtualWindow { readonly startIndex: number; readonly endIndex: number; readonly offsetY: number; readonly totalHeight: number }
+export function virtualWindow(length: number, rowHeight: number, viewportHeight: number, scrollTop: number, overscan = 5): VirtualWindow {
+  const count = Number.isSafeInteger(length) ? Math.max(0,length) : 0;
+  const height = Number.isFinite(rowHeight) && rowHeight > 0 ? rowHeight : 44;
+  const viewport = Number.isFinite(viewportHeight) ? Math.max(0,viewportHeight) : 400;
+  const top = Number.isFinite(scrollTop) ? Math.max(0,scrollTop) : 0;
+  const buffer = Number.isFinite(overscan) ? Math.max(0,Math.floor(overscan)) : 5;
+  const visible = Math.max(1,Math.ceil(viewport/height));
+  const startIndex = Math.min(Math.max(0,count-visible),Math.max(0,Math.floor(top/height)-buffer));
+  const endIndex = Math.min(count,startIndex+visible+buffer*2);
+  return {startIndex,endIndex,offsetY:startIndex*height,totalHeight:count*height};
+}
+export interface CascadeNode { value: SelectValue; children?: readonly CascadeNode[] | undefined }
+/** Index paths once, preserving existing last-value precedence; reject cycles. */
+export function indexCascadePaths<T extends CascadeNode>(roots: readonly T[]): Map<SelectValue,T[]> {
+  const map = new Map<SelectValue,T[]>();
+  const ancestors = new Set<CascadeNode>();
+  type Frame = { node: T; exit: boolean };
+  const path: T[] = [];
+  const stack: Frame[] = [];
+  for (let i=roots.length-1;i>=0;i--) if(roots[i]) stack.push({node:roots[i]!,exit:false});
+  while(stack.length) {
+    const {node,exit}=stack.pop()!;
+    if(exit) { ancestors.delete(node);path.pop();continue; }
+    if(ancestors.has(node)) throw new TypeError('Cyclic select cascade');
+    ancestors.add(node);path.push(node);map.set(node.value,[...path]);
+    stack.push({node,exit:true});
+    const children=node.children as readonly T[] | undefined;
+    if(children) for(let i=children.length-1;i>=0;i--) if(children[i]) stack.push({node:children[i]!,exit:false});
+  }
+  return map;
+}

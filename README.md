@@ -1,0 +1,9 @@
+# Palm UI Select
+
+Framework-independent select algorithms, headless selection controller and asynchronous option loader. No Vue, React or DOM rendering imports. Shared styles cover the existing default and alternative Select views.
+
+`createSelectData(valueOf)` owns request invalidation, debounce, pagination, duplicate IDs and retry. `reset({active,items,loader,delay})` cancels the previous query, including in-flight requests whose providers ignore AbortSignal. Consumers read stable immutable snapshots and subscribe. `loadMore` never overlaps a request; `retry` repeats the failed cursor. An empty page may still have a continuation.
+
+`createSelectController` is a basic headless single/multiple selection state owner. Other exports provide nested field access, selection normalization/toggle-all, disabled-option keyboard traversal, fixed-row virtual window geometry and cycle-safe cascade path indexing. A renderer supplies option markup, keyboard events, focus, accessibility and asynchronous data synchronization. The advanced DOM select and cascade rendering remain a follow-up; the existing Vue view will consume these extracted algorithms.
+
+Import tokens and shared styles before `@palmui/select/styles.css`. Independent npm publication is pending; CI installs pinned core and tokens tarballs.

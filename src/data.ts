@@ -1,0 +1,90 @@
+import { createStore, type ReadableStore } from '@palmui/core';
+import { mergeOptions, type SelectValue } from './model.js';
+export interface SelectLoadContext { signal: AbortSignal }
+export interface AsyncResult<T> { data: T[] | null; next?: AsyncOptionsFn<T> | null | undefined }
+export type AsyncOptionsFn<T> = (context?: SelectLoadContext) => Promise<AsyncResult<T>>;
+export interface DataSource<T> {
+  active: boolean;
+  items?: readonly T[] | undefined;
+  loader?: AsyncOptionsFn<T> | undefined;
+  delay?: number | undefined;
+}
+export interface SelectDataState<T> {
+  readonly items: readonly T[];
+  readonly isLoading: boolean;
+  readonly isLoadingMore: boolean;
+  readonly error: Error | null;
+  readonly hasMore: boolean;
+  readonly revision: number;
+}
+export interface SelectDataController<T> extends ReadableStore<SelectDataState<T>> {
+  reset(source: DataSource<T>): void;
+  loadMore(): Promise<void>;
+  retry(): Promise<void>;
+  destroy(): void;
+}
+const immutable = <T>(items: readonly T[]): readonly T[] => Object.freeze([...items]);
+/** A single query owns its request, cursor, debounce and retry. No rendering, selection or framework state. */
+export function createSelectData<T>(valueOf: (item:T)=>SelectValue): SelectDataController<T> {
+  const store=createStore<SelectDataState<T>>(Object.freeze({items:immutable<T>([]),isLoading:false,isLoadingMore:false,error:null,hasMore:false,revision:0}));
+  let controller:AbortController|undefined, timer:ReturnType<typeof setTimeout>|undefined;
+  let next:AsyncOptionsFn<T>|null=null;
+  let failed:{loader:AsyncOptionsFn<T>;append:boolean}|undefined;
+  let revision=0, active=false, disposed=false;
+  function publish(patch:Partial<SelectDataState<T>>) {
+    if(!disposed) store.setSnapshot(Object.freeze({...store.getSnapshot(),...patch}));
+  }
+  function cancel() {
+    revision++;
+    if(timer!==undefined) clearTimeout(timer);
+    timer=undefined;controller?.abort();controller=undefined;next=null;failed=undefined;
+  }
+  async function request(loader:AsyncOptionsFn<T>,append:boolean,version=revision):Promise<void> {
+    if(disposed||!active||version!==revision||controller) return;
+    const token=new AbortController(); controller=token;
+    const current=()=>!disposed&&active&&revision===version&&controller===token&&!token.signal.aborted;
+    publish({isLoading:!append,isLoadingMore:append,error:null}); failed=undefined;
+    try {
+      if(!current())return;
+      const result=await loader({signal:token.signal});
+      if(!current())return;
+      const incoming=result.data??[];
+      if(!Array.isArray(incoming)||(result.next!=null&&typeof result.next!=='function')) throw new TypeError('Invalid select page');
+      const items=mergeOptions(append?store.getSnapshot().items:[],incoming,valueOf);
+      if(!current())return;
+      next=result.next??null;
+      publish({items:immutable(items),hasMore:next!==null});
+    } catch(cause) {
+      if(!current())return;
+      failed={loader,append};
+      publish({error:cause instanceof Error?cause:new Error(String(cause))});
+    } finally {
+      if(current()) { controller=undefined;publish({isLoading:false,isLoadingMore:false}); }
+    }
+  }
+  function reset(source:DataSource<T>) {
+    if(disposed)return;
+    cancel();active=source.active;
+    const loader=source.loader;
+    const version=revision;
+    const items=immutable(mergeOptions([],source.items??[],valueOf));
+    const loading=active&&!!loader;
+    publish({items,isLoading:loading,isLoadingMore:false,error:null,hasMore:false,revision});
+    if(!loading||!loader||disposed||version!==revision)return;
+    const delay=Number.isFinite(source.delay)&&source.delay!>0?Math.min(2_147_483_647,source.delay!):0;
+    if(delay) timer=setTimeout(()=>{timer=undefined;void request(loader,false,version);},delay);
+    else void request(loader,false,version);
+  }
+  return {
+    getSnapshot:store.getSnapshot,subscribe:store.subscribe,reset,
+    loadMore() {
+      const state=store.getSnapshot();
+      return next&&!state.error&&!state.isLoading&&!state.isLoadingMore?request(next,true):Promise.resolve();
+    },
+    retry() {
+      const state=store.getSnapshot();
+      return failed&&!state.isLoading&&!state.isLoadingMore?request(failed.loader,failed.append):Promise.resolve();
+    },
+    destroy(){if(!disposed){cancel();active=false;publish({isLoading:false,isLoadingMore:false,hasMore:false,error:null});disposed=true;store.destroy();}},
+  };
+}

@@ -1,0 +1,50 @@
+{
+  "name": "@palmui/select",
+  "version": "0.1.0",
+  "description": "Framework-independent select models, async option data and cascade/virtualization algorithms",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/palmui/select.git"
+  },
+  "files": [
+    "dist",
+    "styles",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./styles.css": "./styles/index.css",
+    "./select.css": "./styles/select.css",
+    "./alternative-select.css": "./styles/alternative-select.css"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "dependencies": {
+    "@palmui/core": "^0.1.0"
+  },
+  "peerDependencies": {
+    "@palmui/tokens": "^0.1.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

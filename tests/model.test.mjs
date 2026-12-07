@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { getNestedValue, normalizeSelection, mergeOptions, toggleSelection, toggleAllSelection, findNextEnabledIndex, virtualWindow, indexCascadePaths, createSelectController } from '../dist/index.js';
+test('nested access follows own fields, never inherited values or arrays',()=>{
+ assert.equal(getNestedValue({item:{id:3}},'item.id'),3);
+ assert.equal(getNestedValue(Object.create({id:3}),'id'),undefined);
+ assert.equal(getNestedValue({items:[1]},'items.0'),undefined);
+ assert.equal(getNestedValue({},'constructor'),undefined);
+});
+test('selection preserves order, deduplicates values and toggles only the current result set',()=>{
+ assert.deepEqual(normalizeSelection([1,1,'1']),[1,'1']);
+ assert.equal(toggleSelection(1,1,false),null);
+ assert.equal(toggleSelection(1,1,false,false),1);
+ assert.deepEqual(toggleSelection([1,2],2,true),[1]);
+ assert.deepEqual(toggleAllSelection([1,3],[1,2]),[1,3,2]);
+ assert.deepEqual(toggleAllSelection([1,3,2],[1,2]),[3]);
+ assert.deepEqual(mergeOptions([{id:1,label:'old'}],[{id:2},{id:1,label:'new'}],v=>v.id),[{id:1,label:'new'},{id:2}]);
+});
+test('keyboard navigation skips disabled options and never escapes array bounds',()=>{
+ const rows=[{disabled:true},{},{disabled:true},{}];
+ assert.equal(findNextEnabledIndex(rows,-1,1),1);
+ assert.equal(findNextEnabledIndex(rows,-1,-1),3);
+ assert.equal(findNextEnabledIndex(rows,1,1),3);
+ assert.equal(findNextEnabledIndex(rows,3,1),3);
+ assert.equal(findNextEnabledIndex([{disabled:true}],-1,1),-1);
+});
+test('virtual rows are bounded at beginning, end and invalid measurements',()=>{
+ assert.deepEqual(virtualWindow(100,20,100,0,2),{startIndex:0,endIndex:9,offsetY:0,totalHeight:2000});
+ assert.deepEqual(virtualWindow(100,20,100,5000,2),{startIndex:95,endIndex:100,offsetY:1900,totalHeight:2000});
+ const w=virtualWindow(0,NaN,NaN,NaN,NaN);assert.equal(w.endIndex,0);assert.equal(w.totalHeight,0);
+});
+test('cascade index includes complete paths and rejects actual cycles',()=>{
+ const leaf={value:'leaf'},root={value:'root',children:[leaf]};
+ assert.deepEqual(indexCascadePaths([root]).get('leaf'),[root,leaf]);
+ leaf.children=[root];assert.throws(()=>indexCascadePaths([root]),/Cyclic/);
+});
+test('basic selection controller owns immutable selection and disabled policy',()=>{
+ const changes=[];const c=createSelectController({multiple:true,options:[{value:1,label:'One'},{value:2,label:'Two',disabled:true}],onChange:v=>changes.push(v)});
+ c.show();c.highlight(1);assert.equal(c.getSnapshot().highlightedIndex,0);
+ c.select(2);assert.deepEqual(c.getSnapshot().selected,[]);
+ c.selectAll();assert.deepEqual(c.getSnapshot().selected,[1]);
+ c.clear();assert.deepEqual(changes,[[1],[]]);
+ assert.ok(Object.isFrozen(c.getSnapshot().selected));c.destroy();c.show();assert.equal(c.getSnapshot().open,false);
+});

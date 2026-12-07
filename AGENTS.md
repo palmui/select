@@ -1,0 +1,1 @@
+Keep data, selection, geometry and rendering ownership separate. No framework imports in core. Abort stale queries, never overlap pagination, preserve controlled models and cursor retries. Validate keyboard/virtual/cascade algorithms and actual consuming adapters. Do not edit the private original repository.

@@ -1,0 +1,31 @@
+import { createStore, type ReadableStore } from '@palmui/core';
+import { normalizeSelection, toggleSelection, toggleAllSelection, findNextEnabledIndex, type SelectValue, type ModelValue, type SelectableOption } from './model.js';
+export interface SelectionOption extends SelectableOption { readonly value:SelectValue; readonly label:string }
+export interface SelectionOptions { multiple?:boolean|undefined; toggleSelect?:boolean|undefined; disabled?:boolean|undefined; modelValue?:ModelValue|undefined; options?:readonly SelectionOption[]|undefined; onChange?:((value:ModelValue)=>void)|undefined }
+export interface SelectionState { readonly open:boolean; readonly query:string; readonly highlightedIndex:number; readonly selected:readonly SelectValue[]; readonly options:readonly SelectionOption[] }
+export interface SelectController extends ReadableStore<SelectionState> {
+  configure(options:SelectionOptions):void; setValue(value:ModelValue):void; setOptions(options:readonly SelectionOption[]):void;
+  show():void; close():void; search(query:string):void; highlight(direction:1|-1):void; select(value:SelectValue):void; selectAll():void; clear():void; destroy():void;
+}
+export function createSelectController(initial:SelectionOptions={}):SelectController {
+  let options={...initial},disposed=false;
+  const store=createStore<SelectionState>(Object.freeze({open:false,query:'',highlightedIndex:-1,selected:Object.freeze(normalizeSelection(initial.modelValue)),options:Object.freeze([...(initial.options??[])])}));
+  function publish(patch:Partial<SelectionState>){if(!disposed)store.setSnapshot(Object.freeze({...store.getSnapshot(),...patch}));}
+  function setValue(value:ModelValue){publish({selected:Object.freeze(normalizeSelection(value))});}
+  function change(value:ModelValue){setValue(value);options.onChange?.(value);}
+  function model():ModelValue {const selected=store.getSnapshot().selected;return options.multiple?[...selected]:selected[0]??null;}
+  function close(){if(store.getSnapshot().open)publish({open:false,query:'',highlightedIndex:-1});}
+  function setOptions(items:readonly SelectionOption[]){publish({options:Object.freeze([...items]),highlightedIndex:-1});}
+  function blocked(){return disposed||options.disabled;}
+  return {
+    getSnapshot:store.getSnapshot,subscribe:store.subscribe,setValue,setOptions,close,
+    configure(next){if(disposed)return;options={...next};if(next.disabled)close();if(next.options)setOptions(next.options);if(next.modelValue!==undefined)setValue(next.modelValue);},
+    show(){if(!blocked()&&!store.getSnapshot().open)publish({open:true,query:'',highlightedIndex:-1});},
+    search(query){if(!blocked()&&store.getSnapshot().open)publish({query,highlightedIndex:-1});},
+    highlight(direction){if(!blocked()&&store.getSnapshot().open){const s=store.getSnapshot();publish({highlightedIndex:findNextEnabledIndex(s.options,s.highlightedIndex,direction)});}},
+    select(value){if(blocked())return;const item=store.getSnapshot().options.find(item=>Object.is(item.value,value));if(!item||item.disabled)return;change(toggleSelection(model(),value,!!options.multiple,options.toggleSelect!==false));if(!options.multiple)close();},
+    selectAll(){if(blocked()||!options.multiple)return;change(toggleAllSelection(model(),store.getSnapshot().options.filter(item=>!item.disabled).map(item=>item.value)));},
+    clear(){if(!blocked())change(options.multiple?[]:null);},
+    destroy(){if(disposed)return;close();disposed=true;store.destroy();},
+  };
+}
