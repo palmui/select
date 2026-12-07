@@ -335,7 +335,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   function key(event:KeyboardEvent){
     if(event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey)return;
     const open=controller.getSnapshot().open;
-    if(!open){if(['ArrowDown','ArrowUp','Enter',' '].includes(event.key)){event.preventDefault();show();if(event.key.startsWith('Arrow'))setHighlight(findNextEnabledIndex(rows,-1,event.key==='ArrowDown'?1:-1));}return;}
+    if(!open){if(event.target===trigger&&['ArrowDown','ArrowUp','Enter',' '].includes(event.key)){event.preventDefault();show();if(event.key.startsWith('Arrow'))setHighlight(findNextEnabledIndex(rows,-1,event.key==='ArrowDown'?1:-1));}return;}
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
     if(event.key==='Tab')return;
     // Footer and cascade actions retain their native button activation.
@@ -369,8 +369,8 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     host.append(root);scope.add(()=>root.remove());scope.add(releasePosition);
     scope.add(controller.destroy);scope.add(data.destroy);
     scope.add(controller.subscribe(stateChanged));scope.add(data.subscribe(dataChanged));
-    on(trigger,'click',()=>controller.getSnapshot().open?close():show());
-    on(clear,'click',()=>{controller.clear();trigger.focus({preventScroll:true});});
+    on(trigger,'click',event=>{if(!event.defaultPrevented)controller.getSnapshot().open?close():show();});
+    on(clear,'click',event=>{if(event.defaultPrevented||clear.hidden||trigger.disabled)return;controller.clear();if(!disposed)trigger.focus({preventScroll:true});});
     on(all,'click',()=>{controller.selectAll();if(searching())search.focus();else trigger.focus();});
     on(parentAction,'click',()=>{const parent=cascade.at(-1);if(!parent||parent.disabled||!options.selectAnyLevel)return;controller.setOptions([parent]);controller.select(parent.value);if(!controller.getSnapshot().open)trigger.focus({preventScroll:true});else syncRows();});
     on(root,'keydown',key);

@@ -167,3 +167,20 @@ test('native custom prefix stays decorative and is removed when switched to alte
   await page.evaluate(()=>window.binding.update({variant:'default',renderPrefix:undefined}))
   await expect(prefix).toBeHidden()
 })
+
+test('native clear button retains keyboard activation when the popup is closed',async({page})=>{
+  const combo=page.getByRole('combobox',{name:'Choice',exact:true})
+  const clear=page.getByRole('button',{name:'Очистить выбор'})
+  await page.evaluate(()=>window.binding.update({clearable:true,nullable:true,modelValue:1}))
+  for(const key of ['Enter','Space']){
+    await expect(clear).toBeVisible()
+    await clear.focus();await page.keyboard.press(key)
+    await expect(combo).toHaveAttribute('aria-expanded','false')
+    await expect(combo).toContainText('Выберите опцию')
+    await expect(combo).toBeFocused()
+    expect(await page.evaluate(()=>window.binding.controller.getSnapshot().selected)).toEqual([])
+    await page.evaluate(()=>window.binding.setValue(1))
+  }
+  await combo.evaluate(el=>el.addEventListener('click',event=>event.preventDefault(),{capture:true,once:true}))
+  await combo.click();await expect(combo).toHaveAttribute('aria-expanded','false')
+})
