@@ -9,3 +9,8 @@ export type { NativeSelectOption, NativeCascadeOption, NativeSelectOptions, Nati
 
 export { selectPopupGeometry } from './popup-geometry.js';
 export type { SelectRect, SelectPopupAlignment, SelectPopupGeometryOptions, SelectPopupGeometry } from './popup-geometry.js';
+
+export { normalizeLocationSearch, countrySearchKeywords, searchCountryOptions } from './location-search.js';
+export type { CountrySearchRecord } from './location-search.js';
+export { availableTimeZones, canonicalTimeZone, timeZoneEntry, timeZoneEntries, timeZoneRow, timeZoneFilter, timeZoneGroups, parseTimeZoneOffset, formatTimeZoneOffset } from './time-zones.js';
+export type { TimeZoneEntry, TimeZoneRow, TimeZoneGroupBy } from './time-zones.js';
