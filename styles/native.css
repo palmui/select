@@ -6,3 +6,6 @@
 .palm-ui-native-select-clear { position:absolute; inset-inline-end:var(--palm-space-6); top:50%; transform:translateY(-50%); }
 .palm-ui-native-select-control > .palm-ui-selectbox-trigger:focus-visible { outline:2px solid var(--palm-color-focus);outline-offset:2px; }
 .palm-ui-selectbox-dropdown .dropdown-options { min-block-size:0; }
+
+.palm-ui-native-select-control > .palm-ui-selectbox-hitbox { position:relative; }
+.palm-ui-native-select-control .option-label { overflow:hidden; text-overflow:ellipsis; }

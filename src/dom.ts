@@ -1,3 +1,4 @@
+import { selectPopupGeometry, type SelectPopupAlignment } from './popup-geometry.js';
 import { createCleanupScope, listenFormReset, listenToViewport, observeAnchorVisibility, viewportBounds, type Cleanup } from '@palmui/core';
 import { createSelectController, type SelectController, type SelectionOption } from './controller.js';
 import { createSelectData, type AsyncOptionsFn, type SelectLoadContext } from './data.js';
@@ -19,7 +20,22 @@ export interface NativeSelectLabels {
   more?: string | undefined;
   required?: string | undefined;
 }
+export interface NativeOptionRenderContext {
+  readonly document:Document;
+  readonly index:number;
+  readonly selected:boolean;
+  readonly highlighted:boolean;
+}
+export interface NativeSelectionRenderContext {
+  readonly document:Document;
+  readonly values:readonly SelectValue[];
+}
+export type NativeSelectContent=Node|string|null|undefined;
 export interface NativeSelectOptions {
+  /** Return fresh detached, noninteractive presentation content. Strings are text, never HTML. */
+  renderOption?: ((option:NativeSelectOption,context:NativeOptionRenderContext)=>NativeSelectContent)|undefined;
+  renderSelection?: ((options:readonly NativeSelectOption[],context:NativeSelectionRenderContext)=>NativeSelectContent)|undefined;
+  alignItemWithTrigger?: boolean|undefined;
   labels?: NativeSelectLabels | undefined;
   appearance?: 'subtle' | 'filled' | 'transparent' | 'transparent-strong' | 'borderless' | 'borderless-raised' | undefined;
   size?: 'sm' | 'md' | 'lg' | undefined;
@@ -74,6 +90,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   let cascadeIndex=new Map<SelectValue,NativeCascadeOption[]>();
   let rows:NativeSelectOption[]=[];
   let typeahead='', typeaheadAt=0;
+  let aligned:SelectPopupAlignment|undefined;
   const baseline=normalizeSelection(initial.modelValue);
   const messages=()=>({search:'Поиск…',back:'Назад',selectCurrent:'Выбрать',clear:'Очистить выбор',selectAll:'Выбрать все',deselectAll:'Снять выбор',loading:'Загрузка…',empty:'Нет вариантов',error:'Не удалось загрузить варианты.',retry:'Повторить загрузку',more:'Загрузить ещё',required:'Выберите значение.',...Object.fromEntries(Object.entries(options.labels??{}).filter(([,value])=>value!==undefined))}) as Required<NativeSelectLabels>;
   const el=<K extends keyof HTMLElementTagNameMap>(tag:K,cls='')=>{const node=doc.createElement(tag);node.className=cls;return node;};
@@ -146,6 +163,11 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     trigger.setAttribute('aria-required',String(!!options.required));
     trigger.setAttribute('aria-invalid',String(!!options.error||!!options.required&&!selected().length));
   }
+  function renderContent(target:HTMLElement,result:NativeSelectContent,fallback:string){
+    if(typeof result==='string'){target.textContent=result;return;}
+    if(result&&result.ownerDocument===doc&&!result.isConnected&&[1,3,11].includes(result.nodeType)){target.replaceChildren(result);return;}
+    target.textContent=fallback;
+  }
   function renderRows(){
     const state=data.getSnapshot(), values=new Set(selected());
     list.setAttribute('aria-multiselectable',String(!!options.multiple));
@@ -168,11 +190,11 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
         }else container=fragment;
       }
       const node=el('li','palm-ui-selectbox-option');node.id=id+'-option-'+i;node.dataset.index=String(i);node.setAttribute('role','option');
-      node.setAttribute('aria-selected',String(values.has(item.value)));node.setAttribute('aria-disabled',String(!!item.disabled));
+      node.setAttribute('aria-label',item.label);node.setAttribute('aria-selected',String(values.has(item.value)));node.setAttribute('aria-disabled',String(!!item.disabled));
       node.setAttribute('aria-posinset',String(i+1));node.setAttribute('aria-setsize',String(rows.length));
       node.classList.toggle('is-selected',values.has(item.value));node.classList.toggle('is-disabled',!!item.disabled);node.classList.toggle('is-highlighted',i===highlight);
       if(useVirtual){node.style.height=itemHeight+'px';node.style.minHeight=itemHeight+'px';}
-      const title=el('span','option-label');title.textContent=item.label;node.append(title);
+      const title=el('span','option-label');renderContent(title,options.renderOption?.(item,{document:doc,index:i,selected:values.has(item.value),highlighted:i===highlight}),item.label);node.append(title);
       if((item as NativeCascadeOption).children?.length){const icon=el('span');icon.textContent='›';icon.setAttribute('aria-hidden','true');node.append(icon);}
       else if(values.has(item.value)){const icon=el('span','option-check');icon.textContent='✓';icon.setAttribute('aria-hidden','true');node.append(icon);}
       container.append(node);
@@ -194,6 +216,11 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   function render(){
     if(disposed)return;
     const open=controller.getSnapshot().open;
+    root.dataset.variant=options.variant??'default';
+    const alternative=options.variant==='alternative';
+    trigger.classList.toggle('palm-ui-selectbox-hitbox',alternative);
+    valueText.classList.toggle('palm-ui-selectbox-alternative-value',alternative);
+    chevron.classList.toggle('palm-ui-selectbox-alternative-chevron',alternative);
     root.classList.toggle('is-open',open);root.classList.toggle('is-disabled',!!options.disabled);root.classList.toggle('is-error',!!options.error);
     for(const size of ['sm','md','lg'])root.classList.toggle('palm-ui-selectbox--'+size,(options.size??'md')===size);
     for(const appearance of ['subtle','filled','transparent','transparent-strong','borderless','borderless-raised'])root.classList.toggle('palm-ui-field-appearance--'+appearance,(options.appearance??'filled')===appearance);
@@ -207,7 +234,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     trigger.setAttribute('aria-expanded',String(open));search.setAttribute('aria-expanded',String(open));
     searchBox.hidden=!searching();
     const labels=selected().map(key=>cascadeIndex.has(key)?cascadeIndex.get(key)!.map(item=>item.label).join(' → '):metadata.get(key)?.label??String(key));
-    valueText.textContent=labels.length?labels.join(', '):options.placeholder??'Выберите опцию';
+    const fallback=labels.length?labels.join(', '):options.placeholder??'Выберите опцию';
+    const chosen=selected().map(key=>metadata.get(key)??{value:key,label:String(key)});
+    renderContent(valueText,chosen.length?options.renderSelection?.(chosen,{document:doc,values:selected()}):undefined,fallback);
     valueText.classList.toggle('is-placeholder',!labels.length);
     syncNative();
     if(open)renderRows();
@@ -216,21 +245,36 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(!controller.getSnapshot().open||disposed)return;
     const rect=trigger.getBoundingClientRect(),v=viewportBounds(view!);
     if(!trigger.isConnected||rect.bottom<=v.top||rect.top>=v.top+v.height||rect.right<=v.left||rect.left>=v.left+v.width){close(false);return;}
-    const margin=Math.min(12,v.width/2,v.height/2),gap=8,w=Math.max(0,Math.min(rect.width,v.width-margin*2));
-    const below=v.top+v.height-rect.bottom-margin-gap,above=rect.top-v.top-margin-gap;
-    const top=below<180&&above>below;
-    const maxHeight=Math.max(0,Math.min(400,v.height*.6,top?above:below));
-    panel.style.width=w+'px';panel.style.maxHeight=maxHeight+'px';panel.style.left=Math.max(v.left+margin,Math.min(rect.left,v.left+v.width-margin-w))+'px';
-    panel.style.top=(top?Math.max(v.top+margin,rect.top-gap-panel.getBoundingClientRect().height):rect.bottom+gap)+'px';
-    panel.dataset.placement=top?'top':'bottom';panel.style.visibility='visible';
+    const alignSelected=options.variant==='alternative'&&options.alignItemWithTrigger!==false&&!options.cascadeOptions;
+    let selectedMetrics:{contentCenter:number;contentHeight:number}|undefined;
+    if(alignSelected&&!aligned){
+      const selectedRow=list.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
+      if(selectedRow){
+        const row=selectedRow.getBoundingClientRect(),menu=panel.getBoundingClientRect();
+        selectedMetrics={contentCenter:row.top-menu.top+list.scrollTop+row.height/2,contentHeight:panel.offsetHeight-list.clientHeight+list.scrollHeight};
+      }
+    }
+    const geometry=selectPopupGeometry({anchor:rect,viewport:v,popupHeight:panel.offsetHeight,alignSelected,selected:selectedMetrics,previousAlignment:aligned});
+    aligned=geometry.alignment;
+    panel.style.width=geometry.width+'px';panel.style.maxHeight=geometry.maxHeight+'px';
+    panel.style.left=geometry.left+'px';panel.style.top=geometry.top+'px';panel.style.transform=geometry.transform??'';
+    panel.dataset.placement=geometry.placement;panel.style.visibility='visible';
+    if(geometry.scrollTop!==undefined){list.scrollTop=geometry.scrollTop;scroll=list.scrollTop;if(options.virtual)renderRows();}
   }
-  function releasePosition(){stopViewport?.();stopVisibility?.();observer?.disconnect();stopViewport=stopVisibility=undefined;observer=undefined;}
+  function releasePosition(){aligned=undefined;stopViewport?.();stopVisibility?.();observer?.disconnect();stopViewport=stopVisibility=undefined;observer=undefined;}
   function showPanel(){
     panel.hidden=false;panel.style.visibility='hidden';
     if(typeof panel.showPopover==='function'&&!panel.matches(':popover-open'))panel.showPopover();
     stopViewport=listenToViewport(view!,position,event=>{if(!event.composedPath().includes(panel))position();},position);
     stopVisibility=observeAnchorVisibility(trigger,()=>close(false));
     if(view!.ResizeObserver){observer=new view!.ResizeObserver(position);observer.observe(trigger);observer.observe(panel);}
+    if(options.variant==='alternative'&&options.alignItemWithTrigger!==false&&options.virtual&&rows.length>20&&!rows.some(row=>row.group)){
+      const selectedIndex=rows.findIndex(row=>selected().includes(row.value));
+      if(selectedIndex>=0){
+        const itemHeight=Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):44;
+        scroll=selectedIndex*itemHeight;renderRows();list.scrollTop=scroll;scroll=list.scrollTop;
+      }
+    }
     position();
   }
   function hidePanel(){
@@ -336,7 +380,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
       if(previous.variant!==options.variant||previous.multiple!==options.multiple)close(false);
       controller.configure({multiple:options.multiple,disabled:options.disabled,toggleSelect:options.toggleSelect??options.variant!=='alternative',nullable:options.nullable,onChange(value){options.onChange?.(value);root.dispatchEvent(new view!.Event('change',{bubbles:true}));}});
       if(Object.hasOwn(next,'modelValue'))controller.setValue(next.modelValue??null);
-      if(reload){cascade=[];load();}render();if(controller.getSnapshot().open)position();
+      if(reload){aligned=undefined;cascade=[];load();}
+      if(previous.alignItemWithTrigger!==options.alignItemWithTrigger)aligned=undefined;
+      render();if(controller.getSnapshot().open)position();
     },
     destroy(){if(disposed)return;disposed=true;try{hidePanel();}finally{scope.dispose();}},
   };

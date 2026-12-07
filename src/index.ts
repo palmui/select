@@ -5,4 +5,7 @@ export type { SelectLoadContext, AsyncResult, AsyncOptionsFn, DataSource, Select
 export { createSelectController } from './controller.js';
 export type { SelectionOption, SelectionOptions, SelectionState, SelectController } from './controller.js';
 export { mountSelect } from './dom.js';
-export type { NativeSelectOption, NativeCascadeOption, NativeSelectOptions, NativeSelectBinding, NativeSelectLabels } from './dom.js';
+export type { NativeSelectOption, NativeCascadeOption, NativeSelectOptions, NativeSelectBinding, NativeSelectLabels, NativeOptionRenderContext, NativeSelectionRenderContext, NativeSelectContent } from './dom.js';
+
+export { selectPopupGeometry } from './popup-geometry.js';
+export type { SelectRect, SelectPopupAlignment, SelectPopupGeometryOptions, SelectPopupGeometry } from './popup-geometry.js';

@@ -48,3 +48,22 @@ test('cascade parent selection and localized labels work without Vue',async({pag
  await expect(page.getByRole('button',{name:'Back'})).toBeVisible();
  await page.getByRole('button',{name:'Choose parent'}).click();await expect(combo).toContainText('Parent');
 });
+
+test('native custom option content is text-safe and preserves accessible labels',async({page})=>{
+ await page.evaluate(()=>window.binding.update({
+   renderOption:(option,{document})=>{const strong=document.createElement('strong');strong.textContent='Custom '+option.label;return strong;},
+   renderSelection:()=>'<img src=x onerror=alert(1)>'
+ }));
+ const combo=page.getByRole('combobox',{name:'Choice',exact:true});await expect(combo).toContainText('<img');
+ await combo.click();const row=page.getByRole('option',{name:'Three',exact:true});await expect(row.locator('strong')).toHaveText('Custom Three');
+ await row.click();await expect(combo.locator('img')).toHaveCount(0);
+ expect(await page.evaluate(()=>window.binding.controller.getSnapshot().selected)).toEqual([3]);
+});
+test('alternative mode uses selected-row alignment without covering viewport edges',async({page})=>{
+ await page.evaluate(()=>window.binding.update({variant:'alternative',modelValue:3,alignItemWithTrigger:true}));
+ const combo=page.getByRole('combobox',{name:'Choice',exact:true});await combo.click();
+ const row=page.getByRole('option',{name:'Three',exact:true});await expect(row).toBeVisible();
+ const a=await combo.boundingBox(),b=await row.boundingBox();
+ expect(Math.abs(a.y+a.height/2-b.y-b.height/2)).toBeLessThan(3);
+ await page.keyboard.press('Escape');await expect(combo).toBeFocused();
+});
