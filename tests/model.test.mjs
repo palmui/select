@@ -42,3 +42,10 @@ test('basic selection controller owns immutable selection and disabled policy',(
  c.clear();assert.deepEqual(changes,[[1],[]]);
  assert.ok(Object.isFrozen(c.getSnapshot().selected));c.destroy();c.show();assert.equal(c.getSnapshot().open,false);
 });
+
+test('single controller normalizes array models and nullable policy preserves selection',()=>{
+ const c=createSelectController({modelValue:[1,2],nullable:false,options:[{value:1,label:'One'},{value:2,label:'Two'}]});
+ assert.deepEqual(c.getSnapshot().selected,[1]);
+ const before=c.getSnapshot();c.setValue(1);assert.equal(c.getSnapshot(),before);
+ c.select(1);c.clear();assert.deepEqual(c.getSnapshot().selected,[1]);c.destroy();
+});

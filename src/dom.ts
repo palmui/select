@@ -5,7 +5,29 @@ import { findNextEnabledIndex, indexCascadePaths, normalizeSelection, virtualWin
 
 export interface NativeSelectOption extends SelectionOption { readonly group?: string | undefined }
 export interface NativeCascadeOption extends NativeSelectOption { readonly children?: readonly NativeCascadeOption[] | undefined }
+export interface NativeSelectLabels {
+  search?: string | undefined;
+  back?: string | undefined;
+  selectCurrent?: string | undefined;
+  clear?: string | undefined;
+  selectAll?: string | undefined;
+  deselectAll?: string | undefined;
+  loading?: string | undefined;
+  empty?: string | undefined;
+  error?: string | undefined;
+  retry?: string | undefined;
+  more?: string | undefined;
+  required?: string | undefined;
+}
 export interface NativeSelectOptions {
+  labels?: NativeSelectLabels | undefined;
+  appearance?: 'subtle' | 'filled' | 'transparent' | 'transparent-strong' | 'borderless' | 'borderless-raised' | undefined;
+  size?: 'sm' | 'md' | 'lg' | undefined;
+  error?: boolean | undefined;
+  nullable?: boolean | undefined;
+  clearable?: boolean | undefined;
+  showSelectAll?: boolean | undefined;
+  selectAnyLevel?: boolean | undefined;
   options?: readonly NativeSelectOption[] | undefined;
   selectedOptions?: readonly NativeSelectOption[] | undefined;
   load?: AsyncOptionsFn<NativeSelectOption> | undefined;
@@ -53,6 +75,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   let rows:NativeSelectOption[]=[];
   let typeahead='', typeaheadAt=0;
   const baseline=normalizeSelection(initial.modelValue);
+  const messages=()=>({search:'Поиск…',back:'Назад',selectCurrent:'Выбрать',clear:'Очистить выбор',selectAll:'Выбрать все',deselectAll:'Снять выбор',loading:'Загрузка…',empty:'Нет вариантов',error:'Не удалось загрузить варианты.',retry:'Повторить загрузку',more:'Загрузить ещё',required:'Выберите значение.',...Object.fromEntries(Object.entries(options.labels??{}).filter(([,value])=>value!==undefined))}) as Required<NativeSelectLabels>;
   const el=<K extends keyof HTMLElementTagNameMap>(tag:K,cls='')=>{const node=doc.createElement(tag);node.className=cls;return node;};
   let id:string;do{id='palm-ui-native-select-'+ ++sequence;}while(doc.getElementById(id));
   const root=el('div','palm-ui-selectbox'), label=el('label','palm-ui-selectbox-label');
@@ -60,6 +83,8 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   trigger.type='button';trigger.id=id;trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');
   trigger.setAttribute('aria-controls',id+'-list');label.htmlFor=id;chevron.textContent='⌄';chevron.setAttribute('aria-hidden','true');
   trigger.append(valueText,chevron);
+  const control=el('div','palm-ui-native-select-control'),clear=el('button','palm-ui-native-select-clear clear-btn');
+  clear.type='button';clear.textContent='×';clear.hidden=true;control.append(trigger,clear);
   const panel=el('div','palm-ui-selectbox-dropdown'), searchBox=el('div','dropdown-search'), search=el('input','search-input');
   panel.setAttribute('popover','manual');panel.hidden=true;panel.style.cssText='margin:0;inset:auto;visibility:hidden';
   search.type='search';search.placeholder='Поиск…';search.setAttribute('aria-label','Поиск');search.setAttribute('role','combobox');
@@ -69,12 +94,14 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   const list=el('ul','dropdown-options');list.id=id+'-list';list.setAttribute('role','listbox');
   const status=el('div','dropdown-empty');status.setAttribute('role','status');
   const more=el('button','dropdown-action');more.type='button';more.hidden=true;
-  panel.append(searchBox,back,list,status,more);
+  const parentAction=el('button','cascade-select-current dropdown-action');parentAction.type='button';parentAction.hidden=true;
+  const all=el('button','dropdown-action');all.type='button';all.hidden=true;
+  panel.append(searchBox,back,parentAction,list,status,more,all);
   const native=el('select','palm-ui-sr-only');native.tabIndex=-1;native.setAttribute('aria-hidden','true');
-  root.append(label,trigger,panel,native);
+  root.append(label,control,panel,native);
   const data=createSelectData<NativeSelectOption>(item=>item.value);
   const controller=createSelectController({
-    multiple:initial.multiple,disabled:initial.disabled,toggleSelect:initial.toggleSelect??initial.variant!=='alternative',
+    multiple:initial.multiple,disabled:initial.disabled,toggleSelect:initial.toggleSelect??initial.variant!=='alternative',nullable:initial.nullable,
     modelValue:initial.modelValue,onChange(value){options.onChange?.(value);root.dispatchEvent(new view!.Event('change',{bubbles:true}));},
   });
   const selected=()=>controller.getSnapshot().selected;
@@ -115,9 +142,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     for(const key of selected()){const option=el('option');option.value=String(key);option.textContent=metadata.get(key)?.label??String(key);option.selected=true;native.append(option);}
     // No single-selection submission when empty, unless required validation needs its placeholder.
     if(!options.multiple&&!selected().length&&!options.required)native.name='';
-    native.setCustomValidity(options.required&&!selected().length?'Выберите значение.':'');
+    native.setCustomValidity(options.required&&!selected().length?messages().required!:'');
     trigger.setAttribute('aria-required',String(!!options.required));
-    trigger.setAttribute('aria-invalid',String(!!options.required&&!selected().length));
+    trigger.setAttribute('aria-invalid',String(!!options.error||!!options.required&&!selected().length));
   }
   function renderRows(){
     const state=data.getSnapshot(), values=new Set(selected());
@@ -154,15 +181,26 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     list.replaceChildren(fragment);
     const active=highlight>=window.startIndex&&highlight<window.endIndex? id+'-option-'+highlight:null;
     for(const target of [trigger,search]){if(active&&controller.getSnapshot().open)target.setAttribute('aria-activedescendant',active);else target.removeAttribute('aria-activedescendant');}
-    status.textContent=state.error?'Не удалось загрузить варианты.':state.isLoading||state.isLoadingMore?'Загрузка…':rows.length?'':'Нет вариантов';
+    const labels=messages();
+    status.textContent=state.error?labels.error!:state.isLoading||state.isLoadingMore?labels.loading!:rows.length?'':labels.empty!;
     status.hidden=!status.textContent;
-    more.hidden=!state.error&&!state.hasMore;more.textContent=state.error?'Повторить загрузку':'Загрузить ещё';more.disabled=state.isLoading||state.isLoadingMore;
-    back.hidden=!cascade.length;
+    more.hidden=!state.error&&!state.hasMore;more.textContent=state.error?labels.retry!:labels.more!;more.disabled=state.isLoading||state.isLoadingMore;
+    back.hidden=!cascade.length;back.textContent=labels.back!;
+    const parent=cascade.at(-1);parentAction.hidden=!options.selectAnyLevel||!parent||!!parent.disabled;parentAction.textContent=labels.selectCurrent!;
+    const enabled=rows.filter(row=>!row.disabled);
+    all.hidden=!options.multiple||!options.showSelectAll||!enabled.length||!!options.cascadeOptions;
+    all.textContent=enabled.length&&enabled.every(row=>values.has(row.value))?labels.deselectAll!:labels.selectAll!;
   }
   function render(){
     if(disposed)return;
     const open=controller.getSnapshot().open;
-    root.classList.toggle('is-open',open);root.classList.toggle('is-disabled',!!options.disabled);
+    root.classList.toggle('is-open',open);root.classList.toggle('is-disabled',!!options.disabled);root.classList.toggle('is-error',!!options.error);
+    for(const size of ['sm','md','lg'])root.classList.toggle('palm-ui-selectbox--'+size,(options.size??'md')===size);
+    for(const appearance of ['subtle','filled','transparent','transparent-strong','borderless','borderless-raised'])root.classList.toggle('palm-ui-field-appearance--'+appearance,(options.appearance??'filled')===appearance);
+    clear.hidden=!options.clearable||options.nullable===false||!selected().length||!!options.disabled;
+    clear.setAttribute('aria-label',messages().clear!);
+    control.classList.toggle('has-clear',!clear.hidden);
+    search.placeholder=messages().search!;search.setAttribute('aria-label',messages().search!.replace(/[.…]+$/,''));
     trigger.disabled=!!options.disabled;
     label.textContent=options.label??'';label.hidden=!options.label;
     trigger.setAttribute('aria-label',options.label||options.placeholder||'Выберите опцию');
@@ -238,7 +276,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     const open=controller.getSnapshot().open;
     if(!open){if(['ArrowDown','ArrowUp','Enter',' '].includes(event.key)){event.preventDefault();show();if(event.key.startsWith('Arrow'))setHighlight(findNextEnabledIndex(rows,-1,event.key==='ArrowDown'?1:-1));}return;}
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
-    if(event.key==='Tab'){close(false);return;}
+    if(event.key==='Tab')return;
+    // Footer and cascade actions retain their native button activation.
+    if(event.target!==trigger&&event.target!==search)return;
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();setHighlight(findNextEnabledIndex(rows,highlight,event.key==='ArrowDown'?1:-1));return;}
     if((event.key==='Home'||event.key==='End')&&event.target!==search){event.preventDefault();setHighlight(findNextEnabledIndex(rows,event.key==='Home'?-1:rows.length,event.key==='Home'?1:-1));return;}
     if(event.key==='Enter'||event.key===' '&&event.target!==search){event.preventDefault();choose(highlight);return;}
@@ -269,6 +309,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     scope.add(controller.destroy);scope.add(data.destroy);
     scope.add(controller.subscribe(stateChanged));scope.add(data.subscribe(dataChanged));
     on(trigger,'click',()=>controller.getSnapshot().open?close():show());
+    on(clear,'click',()=>{controller.clear();trigger.focus({preventScroll:true});});
+    on(all,'click',()=>{controller.selectAll();if(searching())search.focus();else trigger.focus();});
+    on(parentAction,'click',()=>{const parent=cascade.at(-1);if(!parent||parent.disabled||!options.selectAnyLevel)return;controller.setOptions([parent]);controller.select(parent.value);if(!controller.getSnapshot().open)trigger.focus({preventScroll:true});else syncRows();});
     on(root,'keydown',key);
     on(search,'input',()=>{query=search.value;controller.search(query);load();});
     on(list,'pointerdown',event=>event.preventDefault());
@@ -286,10 +329,14 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     controller,setValue(value){if(!disposed)controller.setValue(value);},focus(){if(!disposed)trigger.focus();},show,close:()=>close(),
     update(next){
       if(disposed)return;
-      options={...options,...next};indexMetadata();
-      controller.configure({multiple:options.multiple,disabled:options.disabled,toggleSelect:options.toggleSelect??options.variant!=='alternative',onChange(value){options.onChange?.(value);root.dispatchEvent(new view!.Event('change',{bubbles:true}));}});
+      const previous=options;
+      options={...options,...next};
+      const reload=['options','selectedOptions','load','searchAsync','cascadeOptions','debounceMs'].some(key=>!Object.is(previous[key as keyof NativeSelectOptions],options[key as keyof NativeSelectOptions]));
+      if(reload)indexMetadata();
+      if(previous.variant!==options.variant||previous.multiple!==options.multiple)close(false);
+      controller.configure({multiple:options.multiple,disabled:options.disabled,toggleSelect:options.toggleSelect??options.variant!=='alternative',nullable:options.nullable,onChange(value){options.onChange?.(value);root.dispatchEvent(new view!.Event('change',{bubbles:true}));}});
       if(Object.hasOwn(next,'modelValue'))controller.setValue(next.modelValue??null);
-      cascade=[];load();render();
+      if(reload){cascade=[];load();}render();if(controller.getSnapshot().open)position();
     },
     destroy(){if(disposed)return;disposed=true;try{hidePanel();}finally{scope.dispose();}},
   };
