@@ -14,3 +14,6 @@ export { normalizeLocationSearch, countrySearchKeywords, searchCountryOptions } 
 export type { CountrySearchRecord } from './location-search.js';
 export { availableTimeZones, canonicalTimeZone, timeZoneEntry, timeZoneEntries, timeZoneRow, timeZoneFilter, timeZoneGroups, parseTimeZoneOffset, formatTimeZoneOffset } from './time-zones.js';
 export type { TimeZoneEntry, TimeZoneRow, TimeZoneGroupBy } from './time-zones.js';
+
+export { mountCountrySelect, mountTimeZoneSelect } from './location-dom.js';
+export type { CountryRecord, NativeCountrySelectOptions, NativeCountrySelectPrefix, NativeTimeZoneSelectOptions, NativeTimeZoneSelectPrefix, LocationSelectBinding } from './location-dom.js';

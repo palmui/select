@@ -70,3 +70,6 @@
   align-items: flex-end;
   white-space: nowrap;
 }
+
+.palm-ui-location-select__flag--native { display:inline-grid; place-items:center; font-size:var(--palm-font-size-md); line-height:1; }
+.palm-ui-location-select__flag--native > * { inline-size:100%; block-size:100%; object-fit:cover; }

@@ -1,10 +1,12 @@
-<!doctype html><html lang="en" data-palm-theme="midnight"><head><meta charset="utf-8"><title>Select contracts</title></head><body><form id="form"><button type="reset">Reset</button><div id="host" style="width:260px"></div></form><div id="remote" style="width:260px"></div><div id="cascade" style="width:260px"></div><script type="module">
+<!doctype html><html lang="en" data-palm-theme="midnight"><head><meta charset="utf-8"><title>Select contracts</title></head><body><form id="form"><button type="reset">Reset</button><div id="host" style="width:260px"></div></form><div id="remote" style="width:260px"></div><div id="cascade" style="width:260px"></div><div id="country" style="width:320px"></div><div id="zone" style="width:320px"></div><script type="module">
 import '@palmui/tokens/palm.css';
 import '../../styles/index.css';
-import {mountSelect} from '../../dist/index.js';
+import {mountSelect,mountCountrySelect,mountTimeZoneSelect} from '../../dist/index.js';
 const options=[{value:1,label:'One',group:'First'},{value:2,label:'Disabled',disabled:true,group:'First'},{value:3,label:'Three',group:'Second'}];
 window.binding=mountSelect(document.querySelector('#host'),{label:'Choice',name:'choice',options,modelValue:1,required:true});
 window.remote=mountSelect(document.querySelector('#remote'),{label:'Remote',searchAsync:async(query)=>({data:[{value:query||'first',label:query||'First'}],next:async()=>({data:[{value:'more',label:'More'}]})}),debounceMs:0,multiple:true});
 window.cascade=mountSelect(document.querySelector('#cascade'),{label:'Cascade',cascadeOptions:[{value:'parent',label:'Parent',children:[{value:'leaf',label:'Leaf'}]}]});
+window.country=mountCountrySelect(document.getElementById('country'),{label:'Country',locale:'en',name:'country',form:'form',modelValue:'US',countries:[{code:'US',name:'United States',callingCode:'+1'},{code:'GB',name:'United Kingdom',callingCode:'+44'},{code:'CA',name:'Canada',callingCode:'+1'}]});
+window.zone=mountTimeZoneSelect(document.getElementById('zone'),{label:'Time zone',locale:'en',name:'zone',form:'form',modelValue:'Asia/Calcutta',timeZones:['Asia/Kolkata','Europe/London','Asia/Kathmandu'],date:new Date('2026-07-15T12:00:00Z'),detect:false,groupBy:'offset',showTime:true});
 document.body.dataset.ready='true';
 </script></body></html>

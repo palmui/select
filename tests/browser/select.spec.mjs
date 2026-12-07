@@ -86,3 +86,22 @@ test('native synchronous search supports aliases and ranking without injecting f
  await page.evaluate(()=>window.binding.update({search:(_,rows)=>rows.slice(0,1)}));
  await expect(page.getByRole('option')).toHaveText(['Канада']);
 });
+
+test('native location selectors reuse canonical search and preserve form IDs',async({page})=>{
+ const country=page.getByRole('combobox',{name:'Country',exact:true});await country.click();
+ await page.getByRole('combobox',{name:'Search countries'}).fill('+44');
+ await page.getByRole('option',{name:/United Kingdom/}).click();
+ await expect(country).toContainText('United Kingdom');
+ expect(await page.evaluate(()=>new FormData(document.getElementById('form')).get('country'))).toBe('GB');
+ const zone=page.getByRole('combobox',{name:'Time zone',exact:true});await expect(zone).toContainText('UTC+05:30');
+ await zone.click();await page.getByRole('combobox',{name:'Search time zones'}).fill('Asia/Kolkata');
+ await expect(page.getByRole('option')).toHaveCount(1);await page.getByRole('option').click();
+ expect(await page.evaluate(()=>new FormData(document.getElementById('form')).get('zone'))).toBe('Asia/Calcutta');
+ await zone.click();await page.getByRole('combobox',{name:'Search time zones'}).fill('+05:45');
+ await page.getByRole('option',{name:/Kathmandu/}).click();
+ await expect(zone).toContainText('UTC+05:45');
+ expect(await page.evaluate(()=>new FormData(document.getElementById('form')).get('zone'))).toBe('Asia/Kathmandu');
+ await page.getByRole('button',{name:'Reset'}).click();await expect(zone).toContainText('UTC+05:30');await expect(country).toContainText('United States');
+ await page.evaluate(()=>{window.zone.destroy();window.country.destroy();window.zone.destroy();});
+ await expect(page.locator('#zone .palm-ui-selectbox')).toHaveCount(0);await expect(page.locator('#country .palm-ui-selectbox')).toHaveCount(0);
+});
