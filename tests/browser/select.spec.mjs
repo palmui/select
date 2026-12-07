@@ -67,3 +67,22 @@ test('alternative mode uses selected-row alignment without covering viewport edg
  expect(Math.abs(a.y+a.height/2-b.y-b.height/2)).toBeLessThan(3);
  await page.keyboard.press('Escape');await expect(combo).toBeFocused();
 });
+
+test('native synchronous search supports aliases and ranking without injecting foreign rows',async({page})=>{
+ await page.evaluate(()=>window.binding.update({
+   options:[{value:'CA',label:'Канада'},{value:'US',label:'США'},{value:'GB',label:'Великобритания'}],
+   modelValue:null,
+   search:(query,rows)=>query==='1'?[rows[1],rows[0],rows[1],{value:'foreign',label:'Foreign'}]:rows.filter(row=>row.value.toLowerCase()===query.toLowerCase())
+ }));
+ const combo=page.getByRole('combobox',{name:'Choice',exact:true});await combo.click();
+ const input=page.getByRole('combobox',{name:'Поиск',exact:true});
+ await input.fill('1');
+ await expect(page.getByRole('option')).toHaveText(['США','Канада']);
+ await expect(page.getByRole('option',{name:'Foreign'})).toHaveCount(0);
+ await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+ await expect(combo).toContainText('США');
+ expect(await page.evaluate(()=>new FormData(document.getElementById('form')).get('choice'))).toBe('US');
+ await combo.click();await input.fill('gb');await expect(page.getByRole('option')).toHaveText(['Великобритания']);
+ await page.evaluate(()=>window.binding.update({search:(_,rows)=>rows.slice(0,1)}));
+ await expect(page.getByRole('option')).toHaveText(['Канада']);
+});

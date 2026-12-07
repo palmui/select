@@ -47,6 +47,8 @@ export interface NativeSelectOptions {
   options?: readonly NativeSelectOption[] | undefined;
   selectedOptions?: readonly NativeSelectOption[] | undefined;
   load?: AsyncOptionsFn<NativeSelectOption> | undefined;
+  /** Synchronous search may filter or reorder the supplied canonical rows. Remote search takes precedence. */
+  search?: ((query:string, rows:readonly NativeSelectOption[])=>readonly NativeSelectOption[]) | undefined;
   searchAsync?: ((query:string, context?:SelectLoadContext)=>ReturnType<AsyncOptionsFn<NativeSelectOption>>) | undefined;
   modelValue?: ModelValue | undefined;
   label?: string | undefined;
@@ -142,7 +144,14 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     remember(items);
     const local=options.cascadeOptions ? (cascade.at(-1)?.children??options.cascadeOptions) : items;
     const q=query.trim().toLocaleLowerCase();
-    rows=[...local].filter(item=>!q||options.searchAsync||item.label.toLocaleLowerCase().includes(q));
+    if(q&&!options.searchAsync&&options.search){
+      const allowed=new Set(local),seen=new Set<SelectValue>();
+      rows=[];
+      for(const row of options.search(query,[...local])){
+        if(!allowed.has(row)||seen.has(row.value))continue;
+        seen.add(row.value);rows.push(row);
+      }
+    }else rows=[...local].filter(item=>!q||options.searchAsync||item.label.toLocaleLowerCase().includes(q));
     highlight=-1;scroll=0;list.scrollTop=0;controller.setOptions(rows);render();
   }
   function load(){
@@ -381,6 +390,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
       controller.configure({multiple:options.multiple,disabled:options.disabled,toggleSelect:options.toggleSelect??options.variant!=='alternative',nullable:options.nullable,onChange(value){options.onChange?.(value);root.dispatchEvent(new view!.Event('change',{bubbles:true}));}});
       if(Object.hasOwn(next,'modelValue'))controller.setValue(next.modelValue??null);
       if(reload){aligned=undefined;cascade=[];load();}
+      else if(previous.search!==options.search)syncRows();
       if(previous.alignItemWithTrigger!==options.alignItemWithTrigger)aligned=undefined;
       render();if(controller.getSnapshot().open)position();
     },
