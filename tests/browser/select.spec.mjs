@@ -139,3 +139,31 @@ test('native selector glyphs use matching outline paths and clip flags',async({p
   const search=page.locator('.palm-ui-selectbox-dropdown:visible .search-icon');
   await expect(search.locator('path')).toHaveCount(2);
 });
+
+test('native location prefixes remain visible when the selection is cleared',async({page})=>{
+  const country=page.getByRole('combobox',{name:'Country',exact:true})
+  const countryPrefix=country.locator('.palm-ui-selectbox-prefix')
+  await expect(countryPrefix.locator('.palm-ui-location-select__flag')).toBeVisible()
+  await page.evaluate(()=>window.country.setValue(null))
+  await expect(countryPrefix.locator('svg')).toBeVisible()
+  await expect(country).toContainText('Select country')
+  await page.evaluate(()=>window.country.setValue('GB'))
+  await expect(countryPrefix.locator('.palm-ui-location-select__flag')).toBeVisible()
+  const zone=page.getByRole('combobox',{name:'Time zone',exact:true})
+  await expect(zone.locator('.palm-ui-selectbox-prefix svg')).toBeVisible()
+  await page.evaluate(()=>window.zone.setValue(null))
+  await expect(zone.locator('.palm-ui-selectbox-prefix svg')).toBeVisible()
+  await expect(zone).toContainText('Select time zone')
+})
+test('native custom prefix stays decorative and is removed when switched to alternative',async({page})=>{
+  const combo=page.getByRole('combobox',{name:'Choice',exact:true})
+  await page.evaluate(()=>window.binding.update({renderPrefix:()=>'<img onerror=alert(1)>',modelValue:null}))
+  const prefix=combo.locator('.palm-ui-selectbox-prefix')
+  await expect(prefix).toHaveText('<img onerror=alert(1)>')
+  await expect(prefix).toHaveAttribute('aria-hidden','true')
+  await expect(prefix.locator('img')).toHaveCount(0)
+  await page.evaluate(()=>window.binding.update({variant:'alternative'}))
+  await expect(prefix).toBeHidden()
+  await page.evaluate(()=>window.binding.update({variant:'default',renderPrefix:undefined}))
+  await expect(prefix).toBeHidden()
+})

@@ -72,4 +72,4 @@
 }
 
 .palm-ui-location-select__flag--native { display:inline-grid; place-items:center; font-size:var(--palm-font-size-md); line-height:1; overflow:hidden; }
-.palm-ui-location-select__flag--native > * { inline-size:100%; block-size:100%; object-fit:cover; background-size:cover; background-position:center; border-radius:inherit; }
+.palm-ui-location-select__flag.palm-ui-location-select__flag--native > * { display:block; inline-size:100%; block-size:100%; object-fit:cover; background-size:cover; background-position:center; border-radius:0; }

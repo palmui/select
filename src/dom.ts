@@ -36,6 +36,8 @@ export interface NativeSelectOptions {
   /** Return fresh detached, noninteractive presentation content. Strings are text, never HTML. */
   renderOption?: ((option:NativeSelectOption,context:NativeOptionRenderContext)=>NativeSelectContent)|undefined;
   renderSelection?: ((options:readonly NativeSelectOption[],context:NativeSelectionRenderContext)=>NativeSelectContent)|undefined;
+  /** Optional noninteractive leading content, including when no value is selected. */
+  renderPrefix?: ((options:readonly NativeSelectOption[],context:NativeSelectionRenderContext)=>NativeSelectContent)|undefined;
   alignItemWithTrigger?: boolean|undefined;
   labels?: NativeSelectLabels | undefined;
   appearance?: 'subtle' | 'filled' | 'transparent' | 'transparent-strong' | 'borderless' | 'borderless-raised' | undefined;
@@ -103,7 +105,8 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   trigger.type='button';trigger.id=id;trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');
   const glyph=(name:Parameters<typeof selectGlyph>[1],size:number)=>selectGlyph(doc,name,size);
   trigger.setAttribute('aria-controls',id+'-list');label.htmlFor=id;chevron.append(glyph('chevron-down',18));chevron.setAttribute('aria-hidden','true');
-  trigger.append(valueText,chevron);
+  const prefix=el('span','palm-ui-selectbox-prefix');prefix.hidden=true;prefix.setAttribute('aria-hidden','true');
+  trigger.append(prefix,valueText,chevron);
   const control=el('div','palm-ui-native-select-control'),clear=el('button','palm-ui-native-select-clear clear-btn');
   clear.type='button';clear.append(glyph('x',16));clear.hidden=true;control.append(trigger,clear);
   const panel=el('div','palm-ui-selectbox-dropdown'), searchBox=el('div','dropdown-search'), search=el('input','search-input');
@@ -247,7 +250,10 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     const labels=selected().map(key=>cascadeIndex.has(key)?cascadeIndex.get(key)!.map(item=>item.label).join(' → '):metadata.get(key)?.label??String(key));
     const fallback=labels.length?labels.join(', '):options.placeholder??'Выберите опцию';
     const chosen=selected().map(key=>metadata.get(key)??{value:key,label:String(key)});
-    renderContent(valueText,chosen.length?options.renderSelection?.(chosen,{document:doc,values:selected()}):undefined,fallback);
+    const renderContext={document:doc,values:selected()};
+    renderContent(prefix,alternative?undefined:options.renderPrefix?.(chosen,renderContext),'');
+    prefix.hidden=!prefix.childNodes.length;
+    renderContent(valueText,chosen.length?options.renderSelection?.(chosen,renderContext):undefined,fallback);
     valueText.classList.toggle('is-placeholder',!labels.length);
     syncNative();
     if(open)renderRows();

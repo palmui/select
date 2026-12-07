@@ -66,7 +66,17 @@ function countryFlag(doc: Document, code: string, render?: NativeCountrySelectOp
   frame.setAttribute('aria-hidden','true');
   const content = render?.(code,doc);
   if (typeof content === 'string') frame.textContent=content;
-  else if (content && !content.isConnected && content.ownerDocument===doc && [1,3,11].includes(content.nodeType)) frame.append(content);
+  else if (content && !content.isConnected && content.ownerDocument===doc && [1,3,11].includes(content.nodeType)) {
+    // An image already has intrinsic geometry and object-fit. Do not clip it
+    // twice inside a second rounded frame.
+    if(content.nodeType===1&&(content as Element).namespaceURI==='http://www.w3.org/1999/xhtml'&&(content as Element).localName==='img'){
+      const image=content as HTMLImageElement;
+      image.classList.add('palm-ui-location-select__flag');
+      image.alt='';image.setAttribute('aria-hidden','true');
+      return image;
+    }
+    frame.append(content);
+  }
   else if (/^[A-Z]{2}$/.test(code)) frame.textContent=String.fromCodePoint(...[...code].map(char=>char.charCodeAt(0)+127397));
   return frame;
 }
@@ -89,12 +99,7 @@ export function mountCountrySelect(host: HTMLElement, options: NativeCountrySele
   const render=(raw:CountryRow,doc:Document,selection:boolean)=>{
     const row=element(doc,'span',rowClass);
     const addMeta=(text:string,cls='')=>row.append(element(doc,'bdi',metaClass+(cls?' '+cls:''),text));
-    if(selection){
-      if(prefix==='flag')row.append(countryFlag(doc,raw.code,options.renderFlag));
-      else if(prefix==='icon')row.append(icon(doc,'flag'));
-      else if(prefix==='code')addMeta(raw.code);
-      else if(prefix==='calling-code')addMeta(raw.callingCode);
-    }else if(flag)row.append(countryFlag(doc,raw.code,options.renderFlag));
+    if(!selection&&flag)row.append(countryFlag(doc,raw.code,options.renderFlag));
     const name=element(doc,'span',nameClass,raw.name);name.title=raw.name;row.append(name);
     if(code&&(!selection||prefix!=='code'))addMeta(raw.code,selection?'':'palm-ui-location-select__iso-code');
     if(calling&&(!selection||prefix!=='calling-code'))addMeta(raw.callingCode,selection?'':'palm-ui-location-select__calling-code');
@@ -106,6 +111,16 @@ export function mountCountrySelect(host: HTMLElement, options: NativeCountrySele
     modelValue:options.modelValue,options:rows,selectedOptions:[...metadata.values()],virtual:true,toggleSelect:false,
     search:(query,items)=>searchCountryOptions(query,items,item=>item as CountryRow),
     renderOption:(option,{document})=>render(option as CountryRow,document,false),
+    renderPrefix:(selected,{document})=>{
+      if(prefix==='none')return;
+      const raw=metadata.get(String(selected[0]?.value??''));
+      if(raw){
+        if(prefix==='flag')return countryFlag(document,raw.code,options.renderFlag);
+        if(prefix==='code')return element(document,'bdi',metaClass,raw.code);
+        if(prefix==='calling-code')return element(document,'bdi',metaClass,raw.callingCode);
+      }
+      return icon(document,'flag');
+    },
     renderSelection:(selected,{document})=>{
       const raw=metadata.get(String(selected[0]?.value??''));return raw?render(raw,document,true):undefined;
     },
@@ -128,8 +143,6 @@ export function mountTimeZoneSelect(host: HTMLElement, options: NativeTimeZoneSe
   const render=(raw:TimeZoneRow,doc:Document,selection:boolean)=>{
     const row=element(doc,'span',rowClass+(selection?'':' palm-ui-location-select__zone'));
     if(selection){
-      if(prefix==='icon')row.append(icon(doc,'zone'));
-      else if(prefix==='offset')row.append(element(doc,'bdi',metaClass,raw.offset));
       const name=element(doc,'span',nameClass,raw.city);name.title=raw.city;row.append(name);
       if(showOffset&&prefix!=='offset')row.append(element(doc,'bdi',metaClass,raw.offset));
     }else{
@@ -147,6 +160,12 @@ export function mountTimeZoneSelect(host: HTMLElement, options: NativeTimeZoneSe
     searchable:options.searchable??true,toggleSelect:false,virtual:groupBy==='none'&&!showTime,itemHeight:56,
     search:(query,rows)=>{const matches=timeZoneFilter(query);return rows.filter(row=>matches(row as ZoneRow));},
     renderOption:(option,{document})=>render(option as ZoneRow,document,false),
+    renderPrefix:(selected,{document})=>{
+      if(prefix==='none')return;
+      const row=selected[0];
+      if(prefix==='offset'&&row&&'offset' in row&&typeof row.offset==='string')return element(document,'bdi',metaClass,row.offset);
+      return icon(document,'zone');
+    },
     renderSelection:(rows,{document})=>{
       const row=rows[0];return row&&'city' in row?render(row as ZoneRow,document,true):undefined;
     },
