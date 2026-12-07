@@ -25,3 +25,5 @@ The native Select also accepts `search(query, rows)` for synchronous alias match
 ### Native location selectors
 
 `mountCountrySelect(host, {countries, modelValue, ...options})` accepts country metadata (`code`, `name`, `callingCode`) without a dependency on the Forms package. Pass `phoneCountries(locale)` from `@palmui/forms/phone` when full calling-code metadata is desired. It uses Unicode flags by default; supply a fresh detached flag node via `renderFlag(code, document)` for consistent SVG/CSS flags. `mountTimeZoneSelect(host, options)` lazily prepares IANA entries on open and optionally refreshes local times each minute while open. Device-zone suggestions use actual zone IDs, not sentinel values. Both return `controller`, `setValue`, `show`, `close`, `focus`, `destroy`. Options are fixed at mount time; destroy and remount to change them. Locale names and offsets depend on the platform Intl database.
+
+Native Select uses the same explicit field-size tokens as the framework adapter; omitting size inherits ambient density. The default trigger draws SVG chevron/clear/search icons, with clear preceding the chevron in logical order.

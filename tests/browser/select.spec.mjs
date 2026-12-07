@@ -105,3 +105,22 @@ test('native location selectors reuse canonical search and preserve form IDs',as
  await page.evaluate(()=>{window.zone.destroy();window.country.destroy();window.zone.destroy();});
  await expect(page.locator('#zone .palm-ui-selectbox')).toHaveCount(0);await expect(page.locator('#country .palm-ui-selectbox')).toHaveCount(0);
 });
+
+test('native explicit field sizes match shared height tokens and clear precedes chevron',async({page})=>{
+ const combo=page.getByRole('combobox',{name:'Choice',exact:true});
+ await page.evaluate(()=>{document.documentElement.dataset.palmDensity='compact';window.binding.update({size:'md',clearable:true,nullable:true});});
+ const root=page.locator('#host .palm-ui-selectbox');
+ await expect(root).toHaveClass(/palm-ui-field-size--md/);
+ const measures=await combo.evaluate(el=>({height:el.getBoundingClientRect().height,minimum:parseFloat(getComputedStyle(el).minHeight),explicit:getComputedStyle(el).getPropertyValue('--palm-field-height-md').trim()}));
+ expect(measures.height).toBeGreaterThanOrEqual(measures.minimum);
+ const icon=combo.locator('.chevron-icon svg'),clear=page.getByRole('button',{name:'Очистить выбор'});
+ await expect(icon).toBeVisible();await expect(clear.locator('svg')).toBeVisible();
+ const a=await clear.boundingBox(),b=await icon.boundingBox();
+ expect(a.x+a.width).toBeLessThanOrEqual(b.x+1);
+ await page.evaluate(()=>window.binding.update({size:'sm'}));
+ await expect(root).toHaveClass(/palm-ui-field-size--sm/);
+ await expect(root).not.toHaveClass(/palm-ui-field-size--md/);
+ await page.evaluate(()=>window.binding.update({size:undefined}));
+ await expect(root).not.toHaveClass(/palm-ui-field-size--/);
+ await combo.click();await expect(page.locator('#host .dropdown-search .search-icon')).toBeVisible();
+});

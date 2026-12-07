@@ -14,8 +14,9 @@
 .palm-ui-selectbox.is-open .palm-ui-selectbox-trigger, .palm-ui-selectbox-trigger:focus-within { outline: none; border-color: var(--palm-field-appearance-focus, var(--palm-field-focus)); background: var(--palm-field-appearance-background-focus, var(--palm-field-background)); }
 .palm-ui-selectbox.is-error .palm-ui-selectbox-trigger { border-color: var(--palm-field-invalid); }
 .palm-ui-selectbox.is-disabled .palm-ui-selectbox-trigger { opacity: .68; cursor: not-allowed; background: var(--palm-field-appearance-disabled-background, var(--palm-field-disabled)); }
-.palm-ui-selectbox--sm { --palm-field-control-height: var(--palm-control-height-sm); }
-.palm-ui-selectbox--lg { --palm-field-control-height: var(--palm-control-height-lg); }
+.palm-ui-selectbox--sm { --palm-field-control-height: var(--palm-field-height-sm, var(--palm-control-height-sm)); }
+.palm-ui-selectbox--md { --palm-field-control-height: var(--palm-field-height-md, var(--palm-control-height)); }
+.palm-ui-selectbox--lg { --palm-field-control-height: var(--palm-field-height-lg, var(--palm-control-height-lg)); }
 .palm-ui-selectbox-trigger { position: relative; }
 .palm-ui-selectbox-hitbox { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
 .palm-ui-selectbox-hitbox:disabled { cursor: not-allowed; }

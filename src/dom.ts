@@ -100,15 +100,20 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   const root=el('div','palm-ui-selectbox'), label=el('label','palm-ui-selectbox-label');
   const trigger=el('button','palm-ui-selectbox-trigger'), valueText=el('span','palm-ui-selectbox-text'), chevron=el('span','chevron-icon');
   trigger.type='button';trigger.id=id;trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');
-  trigger.setAttribute('aria-controls',id+'-list');label.htmlFor=id;chevron.textContent='⌄';chevron.setAttribute('aria-hidden','true');
+  const glyph=(path:string,size:number)=>{
+    const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');
+    for(const [key,value] of Object.entries({width:String(size),height:String(size),viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(key,value);
+    const shape=doc.createElementNS(svg.namespaceURI,'path');shape.setAttribute('d',path);svg.append(shape);return svg;
+  };
+  trigger.setAttribute('aria-controls',id+'-list');label.htmlFor=id;chevron.append(glyph('M6 9l6 6 6-6',18));chevron.setAttribute('aria-hidden','true');
   trigger.append(valueText,chevron);
   const control=el('div','palm-ui-native-select-control'),clear=el('button','palm-ui-native-select-clear clear-btn');
-  clear.type='button';clear.textContent='×';clear.hidden=true;control.append(trigger,clear);
+  clear.type='button';clear.append(glyph('M18 6L6 18M6 6l12 12',16));clear.hidden=true;control.append(trigger,clear);
   const panel=el('div','palm-ui-selectbox-dropdown'), searchBox=el('div','dropdown-search'), search=el('input','search-input');
   panel.setAttribute('popover','manual');panel.hidden=true;panel.style.cssText='margin:0;inset:auto;visibility:hidden';
   search.type='search';search.placeholder='Поиск…';search.setAttribute('aria-label','Поиск');search.setAttribute('role','combobox');
   search.setAttribute('aria-haspopup','listbox');search.setAttribute('aria-controls',id+'-list');
-  searchBox.append(search);
+  const searchIcon=glyph('M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M21 21l-6-6',16);searchIcon.setAttribute('class','search-icon');searchBox.append(searchIcon,search);
   const back=el('button','cascade-back');back.type='button';back.textContent='Назад';back.hidden=true;
   const list=el('ul','dropdown-options');list.id=id+'-list';list.setAttribute('role','listbox');
   const status=el('div','dropdown-empty');status.setAttribute('role','status');
@@ -231,7 +236,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     valueText.classList.toggle('palm-ui-selectbox-alternative-value',alternative);
     chevron.classList.toggle('palm-ui-selectbox-alternative-chevron',alternative);
     root.classList.toggle('is-open',open);root.classList.toggle('is-disabled',!!options.disabled);root.classList.toggle('is-error',!!options.error);
-    for(const size of ['sm','md','lg'])root.classList.toggle('palm-ui-selectbox--'+size,(options.size??'md')===size);
+    for(const size of ['sm','md','lg']){root.classList.toggle('palm-ui-selectbox--'+size,options.size===size);root.classList.toggle('palm-ui-field-size--'+size,options.size===size);}
     for(const appearance of ['subtle','filled','transparent','transparent-strong','borderless','borderless-raised'])root.classList.toggle('palm-ui-field-appearance--'+appearance,(options.appearance??'filled')===appearance);
     clear.hidden=!options.clearable||options.nullable===false||!selected().length||!!options.disabled;
     clear.setAttribute('aria-label',messages().clear!);
