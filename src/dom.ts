@@ -1,0 +1,296 @@
+import { createCleanupScope, listenFormReset, listenToViewport, observeAnchorVisibility, viewportBounds, type Cleanup } from '@palmui/core';
+import { createSelectController, type SelectController, type SelectionOption } from './controller.js';
+import { createSelectData, type AsyncOptionsFn, type SelectLoadContext } from './data.js';
+import { findNextEnabledIndex, indexCascadePaths, normalizeSelection, virtualWindow, type ModelValue, type SelectValue } from './model.js';
+
+export interface NativeSelectOption extends SelectionOption { readonly group?: string | undefined }
+export interface NativeCascadeOption extends NativeSelectOption { readonly children?: readonly NativeCascadeOption[] | undefined }
+export interface NativeSelectOptions {
+  options?: readonly NativeSelectOption[] | undefined;
+  selectedOptions?: readonly NativeSelectOption[] | undefined;
+  load?: AsyncOptionsFn<NativeSelectOption> | undefined;
+  searchAsync?: ((query:string, context?:SelectLoadContext)=>ReturnType<AsyncOptionsFn<NativeSelectOption>>) | undefined;
+  modelValue?: ModelValue | undefined;
+  label?: string | undefined;
+  placeholder?: string | undefined;
+  name?: string | undefined;
+  form?: string | undefined;
+  multiple?: boolean | undefined;
+  searchable?: boolean | undefined;
+  required?: boolean | undefined;
+  disabled?: boolean | undefined;
+  toggleSelect?: boolean | undefined;
+  variant?: 'default' | 'alternative' | undefined;
+  virtual?: boolean | undefined;
+  itemHeight?: number | undefined;
+  debounceMs?: number | undefined;
+  cascadeOptions?: readonly NativeCascadeOption[] | undefined;
+  onChange?: ((value:ModelValue)=>void) | undefined;
+}
+export interface NativeSelectBinding {
+  readonly controller: SelectController;
+  setValue(value:ModelValue):void;
+  update(options:Partial<NativeSelectOptions>):void;
+  focus():void;
+  show():void;
+  close():void;
+  destroy():void;
+}
+let sequence=0;
+const mounted=new WeakSet<HTMLElement>();
+/** A self-contained DOM renderer. Mount only into a connected, caller-owned host.
+ * Existing host children are preserved. No HTML strings from options are interpreted. */
+export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):NativeSelectBinding {
+  const doc=host.ownerDocument, view=doc.defaultView;
+  if(!view||!host.isConnected)throw new Error('Select requires a connected host');
+  if(mounted.has(host))throw new Error('Select already mounted');
+  const scope=createCleanupScope();
+  let options={...initial}, disposed=false, opening=false, lastOpen=false, query='', highlight=-1, scroll=0;
+  let stopViewport:Cleanup|undefined, stopVisibility:Cleanup|undefined, observer:ResizeObserver|undefined;
+  const metadata=new Map<SelectValue,NativeSelectOption>();
+  let cascade:NativeCascadeOption[]=[];
+  let cascadeIndex=new Map<SelectValue,NativeCascadeOption[]>();
+  let rows:NativeSelectOption[]=[];
+  let typeahead='', typeaheadAt=0;
+  const baseline=normalizeSelection(initial.modelValue);
+  const el=<K extends keyof HTMLElementTagNameMap>(tag:K,cls='')=>{const node=doc.createElement(tag);node.className=cls;return node;};
+  let id:string;do{id='palm-ui-native-select-'+ ++sequence;}while(doc.getElementById(id));
+  const root=el('div','palm-ui-selectbox'), label=el('label','palm-ui-selectbox-label');
+  const trigger=el('button','palm-ui-selectbox-trigger'), valueText=el('span','palm-ui-selectbox-text'), chevron=el('span','chevron-icon');
+  trigger.type='button';trigger.id=id;trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');
+  trigger.setAttribute('aria-controls',id+'-list');label.htmlFor=id;chevron.textContent='⌄';chevron.setAttribute('aria-hidden','true');
+  trigger.append(valueText,chevron);
+  const panel=el('div','palm-ui-selectbox-dropdown'), searchBox=el('div','dropdown-search'), search=el('input','search-input');
+  panel.setAttribute('popover','manual');panel.hidden=true;panel.style.cssText='margin:0;inset:auto;visibility:hidden';
+  search.type='search';search.placeholder='Поиск…';search.setAttribute('aria-label','Поиск');search.setAttribute('role','combobox');
+  search.setAttribute('aria-haspopup','listbox');search.setAttribute('aria-controls',id+'-list');
+  searchBox.append(search);
+  const back=el('button','cascade-back');back.type='button';back.textContent='Назад';back.hidden=true;
+  const list=el('ul','dropdown-options');list.id=id+'-list';list.setAttribute('role','listbox');
+  const status=el('div','dropdown-empty');status.setAttribute('role','status');
+  const more=el('button','dropdown-action');more.type='button';more.hidden=true;
+  panel.append(searchBox,back,list,status,more);
+  const native=el('select','palm-ui-sr-only');native.tabIndex=-1;native.setAttribute('aria-hidden','true');
+  root.append(label,trigger,panel,native);
+  const data=createSelectData<NativeSelectOption>(item=>item.value);
+  const controller=createSelectController({
+    multiple:initial.multiple,disabled:initial.disabled,toggleSelect:initial.toggleSelect??initial.variant!=='alternative',
+    modelValue:initial.modelValue,onChange(value){options.onChange?.(value);root.dispatchEvent(new view!.Event('change',{bubbles:true}));},
+  });
+  const selected=()=>controller.getSnapshot().selected;
+  const model=():ModelValue=>options.multiple?[...selected()]:selected()[0]??null;
+  const searching=()=>options.variant!=='alternative'&&options.searchable!==false&&!options.cascadeOptions;
+  function indexMetadata(){
+    cascadeIndex=indexCascadePaths(options.cascadeOptions??[]);
+    for(const item of options.selectedOptions??[])metadata.set(item.value,item);
+    for(const item of options.options??[])metadata.set(item.value,item);
+    for(const path of cascadeIndex.values()){const item=path.at(-1);if(item)metadata.set(item.value,item);}
+  }
+  function remember(items:readonly NativeSelectOption[]){
+    const keep=new Set(selected());
+    const current=new Set(items.map(item=>item.value));
+    const seeds=new Set((options.options??[]).map(item=>item.value));
+    for(const key of metadata.keys())if(!keep.has(key)&&!current.has(key)&&!seeds.has(key)&&!cascadeIndex.has(key))metadata.delete(key);
+    for(const item of items)metadata.set(item.value,item);
+  }
+  function syncRows(){
+    const items=data.getSnapshot().items;
+    remember(items);
+    const local=options.cascadeOptions ? (cascade.at(-1)?.children??options.cascadeOptions) : items;
+    const q=query.trim().toLocaleLowerCase();
+    rows=[...local].filter(item=>!q||options.searchAsync||item.label.toLocaleLowerCase().includes(q));
+    highlight=-1;scroll=0;list.scrollTop=0;controller.setOptions(rows);render();
+  }
+  function load(){
+    const searchLoader=options.searchAsync,searchText=query;
+    const source=searchLoader&&(searchText!==''||!options.load)?(ctx?:SelectLoadContext)=>searchLoader(searchText,ctx):options.load;
+    data.reset({active:controller.getSnapshot().open,items:source?[]:options.options??[],loader:options.cascadeOptions?undefined:source,delay:query?options.debounceMs??300:0});
+  }
+  function syncNative(){
+    native.disabled=!!options.disabled;native.required=!!options.required;native.multiple=!!options.multiple;
+    native.name=options.name??'';
+    if(options.form===undefined)native.removeAttribute('form');else native.setAttribute('form',options.form);
+    native.replaceChildren();
+    if(!options.multiple&&!selected().length){const empty=el('option');empty.value='';empty.selected=true;native.append(empty);}
+    for(const key of selected()){const option=el('option');option.value=String(key);option.textContent=metadata.get(key)?.label??String(key);option.selected=true;native.append(option);}
+    // No single-selection submission when empty, unless required validation needs its placeholder.
+    if(!options.multiple&&!selected().length&&!options.required)native.name='';
+    native.setCustomValidity(options.required&&!selected().length?'Выберите значение.':'');
+    trigger.setAttribute('aria-required',String(!!options.required));
+    trigger.setAttribute('aria-invalid',String(!!options.required&&!selected().length));
+  }
+  function renderRows(){
+    const state=data.getSnapshot(), values=new Set(selected());
+    list.setAttribute('aria-multiselectable',String(!!options.multiple));
+    list.setAttribute('aria-busy',String(state.isLoading||state.isLoadingMore));
+    const itemHeight=Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):44;
+    const useVirtual=!!options.virtual&&rows.length>20&&!rows.some(row=>row.group);
+    const window=useVirtual?virtualWindow(rows.length,itemHeight,list.clientHeight||260,scroll):{startIndex:0,endIndex:rows.length,offsetY:0,totalHeight:0};
+    const fragment=doc.createDocumentFragment();
+    const spacer=(height:number)=>{const node=el('li');node.setAttribute('role','presentation');node.setAttribute('aria-hidden','true');node.style.height=height+'px';return node;};
+    if(useVirtual)fragment.append(spacer(window.offsetY));
+    let group:string|undefined, container:ParentNode=fragment;
+    for(let i=window.startIndex;i<window.endIndex;i++){
+      const item=rows[i]!;
+      if(item.group!==group){
+        group=item.group;
+        if(group){const section=el('li','palm-ui-selectbox-option-section');section.setAttribute('role','presentation');
+          const heading=el('div','palm-ui-selectbox-group-label');heading.textContent=group;heading.id=id+'-group-'+i;
+          const members=el('ul','palm-ui-selectbox-option-group');members.setAttribute('role','group');members.setAttribute('aria-labelledby',heading.id);
+          section.append(heading,members);fragment.append(section);container=members;
+        }else container=fragment;
+      }
+      const node=el('li','palm-ui-selectbox-option');node.id=id+'-option-'+i;node.dataset.index=String(i);node.setAttribute('role','option');
+      node.setAttribute('aria-selected',String(values.has(item.value)));node.setAttribute('aria-disabled',String(!!item.disabled));
+      node.setAttribute('aria-posinset',String(i+1));node.setAttribute('aria-setsize',String(rows.length));
+      node.classList.toggle('is-selected',values.has(item.value));node.classList.toggle('is-disabled',!!item.disabled);node.classList.toggle('is-highlighted',i===highlight);
+      if(useVirtual){node.style.height=itemHeight+'px';node.style.minHeight=itemHeight+'px';}
+      const title=el('span','option-label');title.textContent=item.label;node.append(title);
+      if((item as NativeCascadeOption).children?.length){const icon=el('span');icon.textContent='›';icon.setAttribute('aria-hidden','true');node.append(icon);}
+      else if(values.has(item.value)){const icon=el('span','option-check');icon.textContent='✓';icon.setAttribute('aria-hidden','true');node.append(icon);}
+      container.append(node);
+    }
+    if(useVirtual)fragment.append(spacer((rows.length-window.endIndex)*itemHeight));
+    list.replaceChildren(fragment);
+    const active=highlight>=window.startIndex&&highlight<window.endIndex? id+'-option-'+highlight:null;
+    for(const target of [trigger,search]){if(active&&controller.getSnapshot().open)target.setAttribute('aria-activedescendant',active);else target.removeAttribute('aria-activedescendant');}
+    status.textContent=state.error?'Не удалось загрузить варианты.':state.isLoading||state.isLoadingMore?'Загрузка…':rows.length?'':'Нет вариантов';
+    status.hidden=!status.textContent;
+    more.hidden=!state.error&&!state.hasMore;more.textContent=state.error?'Повторить загрузку':'Загрузить ещё';more.disabled=state.isLoading||state.isLoadingMore;
+    back.hidden=!cascade.length;
+  }
+  function render(){
+    if(disposed)return;
+    const open=controller.getSnapshot().open;
+    root.classList.toggle('is-open',open);root.classList.toggle('is-disabled',!!options.disabled);
+    trigger.disabled=!!options.disabled;
+    label.textContent=options.label??'';label.hidden=!options.label;
+    trigger.setAttribute('aria-label',options.label||options.placeholder||'Выберите опцию');
+    trigger.setAttribute('aria-expanded',String(open));search.setAttribute('aria-expanded',String(open));
+    searchBox.hidden=!searching();
+    const labels=selected().map(key=>cascadeIndex.has(key)?cascadeIndex.get(key)!.map(item=>item.label).join(' → '):metadata.get(key)?.label??String(key));
+    valueText.textContent=labels.length?labels.join(', '):options.placeholder??'Выберите опцию';
+    valueText.classList.toggle('is-placeholder',!labels.length);
+    syncNative();
+    if(open)renderRows();
+  }
+  function position(){
+    if(!controller.getSnapshot().open||disposed)return;
+    const rect=trigger.getBoundingClientRect(),v=viewportBounds(view!);
+    if(!trigger.isConnected||rect.bottom<=v.top||rect.top>=v.top+v.height||rect.right<=v.left||rect.left>=v.left+v.width){close(false);return;}
+    const margin=Math.min(12,v.width/2,v.height/2),gap=8,w=Math.max(0,Math.min(rect.width,v.width-margin*2));
+    const below=v.top+v.height-rect.bottom-margin-gap,above=rect.top-v.top-margin-gap;
+    const top=below<180&&above>below;
+    const maxHeight=Math.max(0,Math.min(400,v.height*.6,top?above:below));
+    panel.style.width=w+'px';panel.style.maxHeight=maxHeight+'px';panel.style.left=Math.max(v.left+margin,Math.min(rect.left,v.left+v.width-margin-w))+'px';
+    panel.style.top=(top?Math.max(v.top+margin,rect.top-gap-panel.getBoundingClientRect().height):rect.bottom+gap)+'px';
+    panel.dataset.placement=top?'top':'bottom';panel.style.visibility='visible';
+  }
+  function releasePosition(){stopViewport?.();stopVisibility?.();observer?.disconnect();stopViewport=stopVisibility=undefined;observer=undefined;}
+  function showPanel(){
+    panel.hidden=false;panel.style.visibility='hidden';
+    if(typeof panel.showPopover==='function'&&!panel.matches(':popover-open'))panel.showPopover();
+    stopViewport=listenToViewport(view!,position,event=>{if(!event.composedPath().includes(panel))position();},position);
+    stopVisibility=observeAnchorVisibility(trigger,()=>close(false));
+    if(view!.ResizeObserver){observer=new view!.ResizeObserver(position);observer.observe(trigger);observer.observe(panel);}
+    position();
+  }
+  function hidePanel(){
+    releasePosition();
+    if(typeof panel.hidePopover==='function'&&panel.matches(':popover-open'))panel.hidePopover();
+    panel.hidden=true;panel.style.visibility='hidden';
+  }
+  function close(restore=true){
+    if(!controller.getSnapshot().open)return;
+    controller.close();
+    if(restore&&!disposed)trigger.focus({preventScroll:true});
+  }
+  function show(){
+    if(disposed||options.disabled||controller.getSnapshot().open)return;
+    controller.show();
+    if(controller.getSnapshot().open&&searching())search.focus();
+  }
+  function choose(index:number){
+    const row=rows[index];if(!row||row.disabled||options.disabled)return;
+    if(options.cascadeOptions&&(row as NativeCascadeOption).children?.length){
+      cascade.push(row as NativeCascadeOption);syncRows();return;
+    }
+    const key=row.value;
+    controller.select(key);
+    if(!controller.getSnapshot().open)trigger.focus({preventScroll:true});
+  }
+  function setHighlight(index:number){
+    highlight=index;controller.setHighlightedIndex(index);
+    if(index>=0){
+      const itemHeight=Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):44;
+      if(options.virtual&&rows.length>20&&!rows.some(row=>row.group)){
+        const top=index*itemHeight;
+        if(top<list.scrollTop)list.scrollTop=top;else if(top+itemHeight>list.scrollTop+list.clientHeight)list.scrollTop=Math.max(0,top+itemHeight-list.clientHeight);
+        scroll=list.scrollTop;
+      }
+      renderRows();
+      const node=doc.getElementById(id+'-option-'+index);
+      if(node&&list.contains(node)){const box=node.getBoundingClientRect(),bounds=list.getBoundingClientRect();if(box.top<bounds.top)list.scrollTop-=bounds.top-box.top;else if(box.bottom>bounds.bottom)list.scrollTop+=box.bottom-bounds.bottom;}
+    }else renderRows();
+  }
+  function key(event:KeyboardEvent){
+    if(event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey)return;
+    const open=controller.getSnapshot().open;
+    if(!open){if(['ArrowDown','ArrowUp','Enter',' '].includes(event.key)){event.preventDefault();show();if(event.key.startsWith('Arrow'))setHighlight(findNextEnabledIndex(rows,-1,event.key==='ArrowDown'?1:-1));}return;}
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
+    if(event.key==='Tab'){close(false);return;}
+    if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();setHighlight(findNextEnabledIndex(rows,highlight,event.key==='ArrowDown'?1:-1));return;}
+    if((event.key==='Home'||event.key==='End')&&event.target!==search){event.preventDefault();setHighlight(findNextEnabledIndex(rows,event.key==='Home'?-1:rows.length,event.key==='Home'?1:-1));return;}
+    if(event.key==='Enter'||event.key===' '&&event.target!==search){event.preventDefault();choose(highlight);return;}
+    if(event.key==='ArrowLeft'&&cascade.length&&event.target!==search){event.preventDefault();cascade.pop();syncRows();return;}
+    if(event.key==='ArrowRight'&&options.cascadeOptions&&event.target!==search){const item=rows[highlight] as NativeCascadeOption|undefined;if(item?.children?.length){event.preventDefault();choose(highlight);}return;}
+    if(!searching()&&event.key.length===1){const now=Date.now();typeahead=now-typeaheadAt>700?event.key:typeahead+event.key;typeaheadAt=now;
+      const match=rows.findIndex(row=>!row.disabled&&row.label.toLocaleLowerCase().startsWith(typeahead.toLocaleLowerCase()));if(match>=0){event.preventDefault();setHighlight(match);}}
+  }
+  function stateChanged(){
+    const open=controller.getSnapshot().open;
+    if(open!==lastOpen){
+      lastOpen=open;
+      if(open){
+        opening=true;query='';search.value='';cascade=[];typeahead='';load();render();if(controller.getSnapshot().open)showPanel();opening=false;
+      }else{hidePanel();query='';cascade=[];load();}
+    }
+    render();
+  }
+  function dataChanged(){if(disposed)return;const next=data.getSnapshot().items;if(next!==lastItems){lastItems=next;syncRows();}else render();if(!opening&&controller.getSnapshot().open)position();}
+  let lastItems=data.getSnapshot().items;
+  function on<K extends keyof HTMLElementEventMap>(target:HTMLElement,type:K,handler:(event:HTMLElementEventMap[K])=>void){
+    target.addEventListener(type,handler);scope.add(()=>target.removeEventListener(type,handler));
+  }
+  const outside=(event:Event)=>{if(!event.composedPath().includes(root))close(false);};
+  try{
+    mounted.add(host);scope.add(()=>mounted.delete(host));
+    host.append(root);scope.add(()=>root.remove());scope.add(releasePosition);
+    scope.add(controller.destroy);scope.add(data.destroy);
+    scope.add(controller.subscribe(stateChanged));scope.add(data.subscribe(dataChanged));
+    on(trigger,'click',()=>controller.getSnapshot().open?close():show());
+    on(root,'keydown',key);
+    on(search,'input',()=>{query=search.value;controller.search(query);load();});
+    on(list,'pointerdown',event=>event.preventDefault());
+    on(list,'click',event=>{const target=event.target;if(target instanceof view!.Element){const row=target.closest<HTMLElement>('[data-index]');if(row&&list.contains(row))choose(Number(row.dataset.index));}});
+    on(list,'scroll',()=>{scroll=list.scrollTop;if(options.virtual)renderRows();});
+    on(back,'click',()=>{cascade.pop();syncRows();});
+    on(more,'click',()=>{void(data.getSnapshot().error?data.retry():data.loadMore());});
+    on(native,'invalid',event=>{event.preventDefault();trigger.focus();});
+    doc.addEventListener('pointerdown',outside,true);doc.addEventListener('focusin',outside,true);
+    scope.add(()=>{doc.removeEventListener('pointerdown',outside,true);doc.removeEventListener('focusin',outside,true);});
+    scope.add(listenFormReset(native,()=>{close(false);controller.setValue(options.multiple?[...baseline]:baseline[0]??null);options.onChange?.(model());}));
+    indexMetadata();load();render();
+  }catch(error){disposed=true;try{hidePanel();}finally{scope.dispose();}throw error;}
+  return {
+    controller,setValue(value){if(!disposed)controller.setValue(value);},focus(){if(!disposed)trigger.focus();},show,close:()=>close(),
+    update(next){
+      if(disposed)return;
+      options={...options,...next};indexMetadata();
+      controller.configure({multiple:options.multiple,disabled:options.disabled,toggleSelect:options.toggleSelect??options.variant!=='alternative',onChange(value){options.onChange?.(value);root.dispatchEvent(new view!.Event('change',{bubbles:true}));}});
+      if(Object.hasOwn(next,'modelValue'))controller.setValue(next.modelValue??null);
+      cascade=[];load();render();
+    },
+    destroy(){if(disposed)return;disposed=true;try{hidePanel();}finally{scope.dispose();}},
+  };
+}

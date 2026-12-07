@@ -1,0 +1,5 @@
+.palm-ui-selectbox-dropdown[hidden],.palm-ui-selectbox [hidden] { display:none !important; }
+.palm-ui-selectbox > button.palm-ui-selectbox-trigger { font-family:inherit;text-align:start; }
+.palm-ui-selectbox > button.palm-ui-selectbox-trigger .palm-ui-selectbox-text { flex:1; }
+.palm-ui-selectbox > button.palm-ui-selectbox-trigger:focus-visible { outline:2px solid var(--palm-color-focus);outline-offset:2px; }
+.palm-ui-selectbox-dropdown .dropdown-options { min-block-size:0; }

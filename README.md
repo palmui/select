@@ -7,3 +7,7 @@ Framework-independent select algorithms, headless selection controller and async
 `createSelectController` is a basic headless single/multiple selection state owner. Other exports provide nested field access, selection normalization/toggle-all, disabled-option keyboard traversal, fixed-row virtual window geometry and cycle-safe cascade path indexing. A renderer supplies option markup, keyboard events, focus, accessibility and asynchronous data synchronization. The advanced DOM select and cascade rendering remain a follow-up; the existing Vue view will consume these extracted algorithms.
 
 Import tokens and shared styles before `@palmui/select/styles.css`. Independent npm publication is pending; CI installs pinned core and tokens tarballs.
+
+## Vanilla renderer
+
+`mountSelect(host, options)` creates an accessible combobox/listbox with native form ownership, optional search, multiple selection, group labels, cursor loading/retry, fixed-height virtual rows, and drill-down leaf selection. It supports `setValue`, `update`, `show`, `close`, `focus` and `destroy`. Option labels are text; caller content is not interpreted as HTML. Load `@palmui/styles/index.css` alongside tokens and select CSS. The alternative mode uses typeahead. Advanced Vue-specific slot rendering, selected-row overlay alignment, and parent selection in cascade mode are not implemented by this renderer yet. Existing DOM inside the host is not replaced.

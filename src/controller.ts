@@ -5,7 +5,7 @@ export interface SelectionOptions { multiple?:boolean|undefined; toggleSelect?:b
 export interface SelectionState { readonly open:boolean; readonly query:string; readonly highlightedIndex:number; readonly selected:readonly SelectValue[]; readonly options:readonly SelectionOption[] }
 export interface SelectController extends ReadableStore<SelectionState> {
   configure(options:SelectionOptions):void; setValue(value:ModelValue):void; setOptions(options:readonly SelectionOption[]):void;
-  show():void; close():void; search(query:string):void; highlight(direction:1|-1):void; select(value:SelectValue):void; selectAll():void; clear():void; destroy():void;
+  show():void; close():void; search(query:string):void; highlight(direction:1|-1):void; setHighlightedIndex(index:number):void; select(value:SelectValue):void; selectAll():void; clear():void; destroy():void;
 }
 export function createSelectController(initial:SelectionOptions={}):SelectController {
   let options={...initial},disposed=false;
@@ -23,6 +23,7 @@ export function createSelectController(initial:SelectionOptions={}):SelectContro
     show(){if(!blocked()&&!store.getSnapshot().open)publish({open:true,query:'',highlightedIndex:-1});},
     search(query){if(!blocked()&&store.getSnapshot().open)publish({query,highlightedIndex:-1});},
     highlight(direction){if(!blocked()&&store.getSnapshot().open){const s=store.getSnapshot();publish({highlightedIndex:findNextEnabledIndex(s.options,s.highlightedIndex,direction)});}},
+    setHighlightedIndex(index){if(!blocked()&&store.getSnapshot().open){const item=store.getSnapshot().options[index];publish({highlightedIndex:Number.isInteger(index)&&item&&!item.disabled?index:-1});}},
     select(value){if(blocked())return;const item=store.getSnapshot().options.find(item=>Object.is(item.value,value));if(!item||item.disabled)return;change(toggleSelection(model(),value,!!options.multiple,options.toggleSelect!==false));if(!options.multiple)close();},
     selectAll(){if(blocked()||!options.multiple)return;change(toggleAllSelection(model(),store.getSnapshot().options.filter(item=>!item.disabled).map(item=>item.value)));},
     clear(){if(!blocked())change(options.multiple?[]:null);},
