@@ -1,3 +1,4 @@
+import { selectGlyph } from './glyphs.js';
 import { mountSelect, type NativeSelectBinding, type NativeSelectOption, type NativeSelectOptions } from './dom.js';
 import { countrySearchKeywords, searchCountryOptions, type CountrySearchRecord } from './location-search.js';
 import { availableTimeZones, canonicalTimeZone, timeZoneEntry, timeZoneEntries, timeZoneRow, timeZoneFilter, timeZoneGroups, type TimeZoneRow, type TimeZoneEntry, type TimeZoneGroupBy } from './time-zones.js';
@@ -57,12 +58,8 @@ const rowClass = 'palm-ui-location-select__row';
 const nameClass = 'palm-ui-location-select__name';
 const metaClass = 'palm-ui-location-select__meta';
 const detailsClass = 'palm-ui-location-select__details';
-function icon(doc: Document, kind: 'flag' | 'zone') {
-  const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','18');svg.setAttribute('height','18');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.75');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');
-  const path = doc.createElementNS(svg.namespaceURI,'path');
-  path.setAttribute('d',kind==='flag'?'M5 21V4m0 1c5-4 9 4 14 0v11c-5 4-9-4-14 0':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m0 4v5l3 2M3 12h3m12 0h3');
-  svg.append(path);return svg;
+function icon(doc: Document, kind: 'flag' | 'zone' | 'current') {
+  return selectGlyph(doc,kind==='zone'?'timezone':kind==='current'?'current-location':'flag',18);
 }
 function countryFlag(doc: Document, code: string, render?: NativeCountrySelectOptions['renderFlag']) {
   const frame = element(doc,'span','palm-ui-location-select__flag palm-ui-location-select__flag--native');
@@ -136,7 +133,7 @@ export function mountTimeZoneSelect(host: HTMLElement, options: NativeTimeZoneSe
       const name=element(doc,'span',nameClass,raw.city);name.title=raw.city;row.append(name);
       if(showOffset&&prefix!=='offset')row.append(element(doc,'bdi',metaClass,raw.offset));
     }else{
-      if(raw.local)row.append(icon(doc,'zone'));
+      if(raw.local)row.append(icon(doc,'current'));
       const details=element(doc,'span',detailsClass);
       details.append(element(doc,'span',nameClass,raw.local?labels.device:raw.city),element(doc,'bdi',nameClass+' '+metaClass,raw.local?raw.city:raw.zone));
       row.append(details);

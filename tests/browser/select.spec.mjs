@@ -124,3 +124,18 @@ test('native explicit field sizes match shared height tokens and clear precedes 
  await expect(root).not.toHaveClass(/palm-ui-field-size--/);
  await combo.click();await expect(page.locator('#host .dropdown-search .search-icon')).toBeVisible();
 });
+
+test('native selector glyphs use matching outline paths and clip flags',async({page})=>{
+  const country=page.getByRole('combobox',{name:'Country',exact:true});
+  await expect(country.locator('.chevron-icon svg path')).toHaveAttribute('d','M6 9l6 6l6 -6');
+  const flag=country.locator('.palm-ui-location-select__flag--native');
+  await expect(flag).toHaveCSS('overflow','hidden');
+  await expect(flag).toHaveAttribute('aria-hidden','true');
+  await page.evaluate(()=>window.binding.update({clearable:true,nullable:true}));
+  const clear=page.getByRole('button',{name:'Очистить выбор'});
+  await expect(clear.locator('svg path')).toHaveCount(2);
+  await expect(clear.locator('svg path').first()).toHaveAttribute('d','M18 6l-12 12');
+  await country.click();
+  const search=page.locator('.palm-ui-selectbox-dropdown:visible .search-icon');
+  await expect(search.locator('path')).toHaveCount(2);
+});

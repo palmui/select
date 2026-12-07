@@ -1,3 +1,4 @@
+import { selectGlyph } from './glyphs.js';
 import { selectPopupGeometry, type SelectPopupAlignment } from './popup-geometry.js';
 import { createCleanupScope, listenFormReset, listenToViewport, observeAnchorVisibility, viewportBounds, type Cleanup } from '@palmui/core';
 import { createSelectController, type SelectController, type SelectionOption } from './controller.js';
@@ -100,20 +101,16 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   const root=el('div','palm-ui-selectbox'), label=el('label','palm-ui-selectbox-label');
   const trigger=el('button','palm-ui-selectbox-trigger'), valueText=el('span','palm-ui-selectbox-text'), chevron=el('span','chevron-icon');
   trigger.type='button';trigger.id=id;trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');
-  const glyph=(path:string,size:number)=>{
-    const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');
-    for(const [key,value] of Object.entries({width:String(size),height:String(size),viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(key,value);
-    const shape=doc.createElementNS(svg.namespaceURI,'path');shape.setAttribute('d',path);svg.append(shape);return svg;
-  };
-  trigger.setAttribute('aria-controls',id+'-list');label.htmlFor=id;chevron.append(glyph('M6 9l6 6 6-6',18));chevron.setAttribute('aria-hidden','true');
+  const glyph=(name:Parameters<typeof selectGlyph>[1],size:number)=>selectGlyph(doc,name,size);
+  trigger.setAttribute('aria-controls',id+'-list');label.htmlFor=id;chevron.append(glyph('chevron-down',18));chevron.setAttribute('aria-hidden','true');
   trigger.append(valueText,chevron);
   const control=el('div','palm-ui-native-select-control'),clear=el('button','palm-ui-native-select-clear clear-btn');
-  clear.type='button';clear.append(glyph('M18 6L6 18M6 6l12 12',16));clear.hidden=true;control.append(trigger,clear);
+  clear.type='button';clear.append(glyph('x',16));clear.hidden=true;control.append(trigger,clear);
   const panel=el('div','palm-ui-selectbox-dropdown'), searchBox=el('div','dropdown-search'), search=el('input','search-input');
   panel.setAttribute('popover','manual');panel.hidden=true;panel.style.cssText='margin:0;inset:auto;visibility:hidden';
   search.type='search';search.placeholder='Поиск…';search.setAttribute('aria-label','Поиск');search.setAttribute('role','combobox');
   search.setAttribute('aria-haspopup','listbox');search.setAttribute('aria-controls',id+'-list');
-  const searchIcon=glyph('M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M21 21l-6-6',16);searchIcon.setAttribute('class','search-icon');searchBox.append(searchIcon,search);
+  const searchIcon=glyph('search',16);searchIcon.setAttribute('class','search-icon');searchBox.append(searchIcon,search);
   const back=el('button','cascade-back');back.type='button';back.textContent='Назад';back.hidden=true;
   const list=el('ul','dropdown-options');list.id=id+'-list';list.setAttribute('role','listbox');
   const status=el('div','dropdown-empty');status.setAttribute('role','status');
@@ -209,8 +206,8 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
       node.classList.toggle('is-selected',values.has(item.value));node.classList.toggle('is-disabled',!!item.disabled);node.classList.toggle('is-highlighted',i===highlight);
       if(useVirtual){node.style.height=itemHeight+'px';node.style.minHeight=itemHeight+'px';}
       const title=el('span','option-label');renderContent(title,options.renderOption?.(item,{document:doc,index:i,selected:values.has(item.value),highlighted:i===highlight}),item.label);node.append(title);
-      if((item as NativeCascadeOption).children?.length){const icon=el('span');icon.textContent='›';icon.setAttribute('aria-hidden','true');node.append(icon);}
-      else if(values.has(item.value)){const icon=el('span','option-check');icon.textContent='✓';icon.setAttribute('aria-hidden','true');node.append(icon);}
+      if((item as NativeCascadeOption).children?.length){const icon=el('span');icon.append(glyph('chevron-right',16));icon.setAttribute('aria-hidden','true');node.append(icon);}
+      else if(values.has(item.value)){const icon=el('span','option-check');icon.append(glyph('check',16));icon.setAttribute('aria-hidden','true');node.append(icon);}
       container.append(node);
     }
     if(useVirtual)fragment.append(spacer((rows.length-window.endIndex)*itemHeight));
