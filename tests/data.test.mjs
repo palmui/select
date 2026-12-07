@@ -35,3 +35,14 @@ test('destroy aborts requests, releases subscribers and ignores late completion'
  pending.resolve({data:[3]});await turn();assert.equal(notifications,after);assert.deepEqual(data.getSnapshot().items,[]);
  assert.equal(data.getSnapshot().isLoading,false);
 });
+
+test('cancel settles a pagination call even if the provider ignores its signal',async()=>{
+ const data=createSelectData(x=>x);
+ data.reset({active:true,loader:async()=>({data:[1],next:()=>new Promise(()=>{})})});
+ await turn();
+ const pending=data.loadMore();
+ data.reset({active:false,items:[2]});
+ await pending;
+ assert.deepEqual(data.getSnapshot().items,[2]);
+ data.destroy();
+});

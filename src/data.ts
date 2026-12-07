@@ -46,8 +46,17 @@ export function createSelectData<T>(valueOf: (item:T)=>SelectValue): SelectDataC
     publish({isLoading:!append,isLoadingMore:append,error:null}); failed=undefined;
     try {
       if(!current())return;
-      const result=await loader({signal:token.signal});
-      if(!current())return;
+      let stop: () => void = () => {};
+      const aborted = Symbol('aborted');
+      const cancellation = new Promise<typeof aborted>(resolve => {
+        const cancel = () => resolve(aborted);
+        token.signal.addEventListener('abort',cancel,{once:true});
+        stop = () => token.signal.removeEventListener('abort',cancel);
+        if(token.signal.aborted) cancel();
+      });
+      let result: AsyncResult<T> | typeof aborted;
+      try { result = await Promise.race([loader({signal:token.signal}),cancellation]); } finally { stop(); }
+      if(result===aborted || !current())return;
       const incoming=result.data??[];
       if(!Array.isArray(incoming)||(result.next!=null&&typeof result.next!=='function')) throw new TypeError('Invalid select page');
       const items=mergeOptions(append?store.getSnapshot().items:[],incoming,valueOf);

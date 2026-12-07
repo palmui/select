@@ -45,7 +45,8 @@ export function findNextEnabledIndex(options: readonly SelectableOption[], from:
     if (option && !option.disabled) return index;
     index += direction;
   }
-  return options[from] && !options[from].disabled ? from : -1;
+  const previous = options[from];
+  return previous && !previous.disabled ? from : -1;
 }
 export interface VirtualWindow { readonly startIndex: number; readonly endIndex: number; readonly offsetY: number; readonly totalHeight: number }
 export function virtualWindow(length: number, rowHeight: number, viewportHeight: number, scrollTop: number, overscan = 5): VirtualWindow {
