@@ -2,6 +2,7 @@
 import '@palmui/tokens/palm.css';
 import '../../styles/index.css';
 import {mountSelect,mountCountrySelect,mountTimeZoneSelect} from '../../dist/index.js';
+window.mountTimeZoneSelect=mountTimeZoneSelect;
 const options=[{value:1,label:'One',group:'First'},{value:2,label:'Disabled',disabled:true,group:'First'},{value:3,label:'Three',group:'Second'}];
 window.binding=mountSelect(document.querySelector('#host'),{label:'Choice',name:'choice',options,modelValue:1,required:true});
 window.remote=mountSelect(document.querySelector('#remote'),{label:'Remote',searchAsync:async(query)=>({data:[{value:query||'first',label:query||'First'}],next:async()=>({data:[{value:'more',label:'More'}]})}),debounceMs:0,multiple:true});

@@ -253,3 +253,25 @@ test('native country rows reserve the selected check column for every option',as
  expect(edges.length).toBe(3);
  expect(Math.max(...edges)-Math.min(...edges)).toBeLessThan(1);
 });
+
+test('live timezone clock does not schedule another timer after disposal inside a refresh subscriber',async({page})=>{
+ const result=await page.evaluate(()=>{
+   const realSet=window.setTimeout,realClear=window.clearTimeout,realNow=Date.now;
+   const pending=new Map();let sequence=0;
+   // At an exact minute, the live clock requests a 60-second timeout.
+   Date.now=()=>Date.parse('2026-07-15T12:00:00Z');
+   window.setTimeout=(fn,delay,...args)=>{if(delay===60000){const id=100000+(++sequence);pending.set(id,()=>fn(...args));return id}return realSet(fn,delay,...args)};
+   window.clearTimeout=id=>{if(!pending.delete(id))realClear(id)};
+   const host=document.createElement('div');host.style.width='260px';document.body.prepend(host);
+   const binding=window.mountTimeZoneSelect(host,{label:'Live',showTime:true,detect:false,timeZones:['UTC','Europe/London']});
+   try{
+     binding.show();
+     const before=pending.size;
+     const stop=binding.controller.subscribe(()=>binding.destroy());
+     const [id,run]=[...pending][0];pending.delete(id);run();
+     stop();
+     return {before,after:pending.size,removed:host.childElementCount===0};
+   }finally{binding.destroy();host.remove();window.setTimeout=realSet;window.clearTimeout=realClear;Date.now=realNow;}
+ });
+ expect(result).toEqual({before:1,after:0,removed:true});
+});

@@ -192,11 +192,12 @@ export function mountTimeZoneSelect(host: HTMLElement, options: NativeTimeZoneSe
     }
     binding.update({options:rows,selectedOptions:selectedRows,modelValue:selected});
   }
-  function stopTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined;}}
-  function tick(){
-    if(disposed||!wasOpen)return;
-    refresh();
-    timer=setTimeout(tick,60_000-Date.now()%60_000);
+  const liveClock=showTime&&!(fixed!==undefined&&Number.isFinite(fixed));
+  let clockRevision=0;
+  function stopTimer(){clockRevision++;if(timer!==undefined){clearTimeout(timer);timer=undefined;}}
+  function scheduleTick(ticket:number){
+    if(disposed||!wasOpen||ticket!==clockRevision||!liveClock||timer!==undefined)return;
+    timer=setTimeout(()=>{timer=undefined;if(disposed||!wasOpen||ticket!==clockRevision)return;refresh();scheduleTick(ticket);},60_000-Date.now()%60_000);
   }
   const unsubscribe=binding.controller.subscribe(()=>{
     if(disposed)return;
@@ -207,8 +208,9 @@ export function mountTimeZoneSelect(host: HTMLElement, options: NativeTimeZoneSe
     stopTimer();
     if(open){
       entries??=timeZoneEntries(ids??availableTimeZones(),locale,showTime);
+      const ticket=clockRevision;
       refresh();
-      if(showTime&&!(fixed!==undefined&&Number.isFinite(fixed)))timer=setTimeout(tick,60_000-Date.now()%60_000);
+      scheduleTick(ticket);
     }
   });
   return {
