@@ -48,6 +48,8 @@
 .palm-ui-selectbox .tag-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palm-ui-selectbox-dropdown {
   position: fixed; display: flex; flex-direction: column; overflow: hidden;
+  /* Reset UA popover padding so top-layer and ordinary fixed panels share the same geometry. */
+  margin: 0; padding: 0;
   z-index: var(--palm-layer-dropdown); box-sizing: border-box;
   background: var(--palm-select-popup-background); color: var(--palm-select-foreground);
   border: var(--palm-control-border-width) solid var(--palm-field-appearance-border, var(--palm-select-border));

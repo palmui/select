@@ -216,3 +216,16 @@ test('alternative select exposes common presentation hooks and measures its popu
  await expect(combo).not.toHaveClass(/palm-ui-alternative-select-trigger/);
  await expect(combo.locator('.chevron-icon svg')).toHaveAttribute('width','18');
 });
+
+test('native popover has no browser padding and matches fixed-panel content geometry',async({page})=>{
+ const combo=page.getByRole('combobox',{name:'Choice',exact:true});await combo.click();
+ const popup=page.locator('#host .palm-ui-selectbox-dropdown');await expect(popup).toBeVisible();
+ await expect(popup).toHaveCSS('padding-top','0px');
+ await expect(popup).toHaveCSS('padding-inline-start','0px');
+ const geometry=await popup.evaluate(el=>{
+   const style=getComputedStyle(el),outer=el.getBoundingClientRect(),inner=el.querySelector('.dropdown-search').getBoundingClientRect();
+   return {offset:inner.x-outer.x,border:parseFloat(style.borderLeftWidth),width:inner.width,available:el.clientWidth};
+ });
+ expect(Math.abs(geometry.offset-geometry.border)).toBeLessThan(1);
+ expect(Math.abs(geometry.width-geometry.available)).toBeLessThan(1);
+});
