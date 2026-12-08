@@ -3,7 +3,7 @@ import { selectPopupGeometry, type SelectPopupAlignment } from './popup-geometry
 import { createCleanupScope, listenFormReset, listenToViewport, observeAnchorVisibility, viewportBounds, type Cleanup } from '@palmui/core';
 import { createSelectController, type SelectController, type SelectionOption } from './controller.js';
 import { createSelectData, type AsyncOptionsFn, type SelectLoadContext } from './data.js';
-import { findNextEnabledIndex, createCascadeIndex, normalizeSelection, virtualWindow, type ModelValue, type SelectValue } from './model.js';
+import { findNextEnabledIndex, createCascadeIndex, normalizeSelection, sameSelectValue, virtualWindow, type ModelValue, type SelectValue } from './model.js';
 
 export interface NativeSelectOption extends SelectionOption { readonly group?: string | undefined }
 export interface NativeCascadeOption extends NativeSelectOption { readonly children?: readonly NativeCascadeOption[] | undefined }
@@ -154,6 +154,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     for(const item of items)metadata.set(item.value,item);
   }
   function syncRows(){
+    const previous=rows,previousScroll=list.scrollTop;
     const items=data.getSnapshot().items;
     remember(items);
     const local=options.cascadeOptions ? (cascade.at(-1)?.children??options.cascadeOptions) : items;
@@ -168,7 +169,18 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     }else rows=[...local].filter(item=>!q||options.searchAsync||item.label.toLocaleLowerCase().includes(q));
     groupedRows=rows.some(row=>!!row.group);
     renderedWindow=undefined;
-    highlight=-1;scroll=0;list.scrollTop=0;controller.setOptions(rows);render();
+    const keepScroll=controller.getSnapshot().open&&previous.length>0&&previous.every((row,index)=>rows[index]&&sameSelectValue(row.value,rows[index]!.value));
+    scroll=keepScroll?previousScroll:0;
+    controller.setOptions(rows);
+    highlight=controller.getSnapshot().highlightedIndex;
+    if(disposed)return;
+    render();
+    if(keepScroll){
+      list.scrollTop=previousScroll;scroll=list.scrollTop;
+      renderRows(true);
+    }else if(highlight>=0){
+      setHighlight(highlight);
+    }else list.scrollTop=0;
   }
   function load(){
     const searchLoader=options.searchAsync,searchText=query;
@@ -359,14 +371,15 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     }
     const row=rows[index];if(!row||row.disabled||options.disabled)return;
     if(options.cascadeOptions&&(row as NativeCascadeOption).children?.length){
-      cascade.push(row as NativeCascadeOption);syncRows();return;
+      cascade.push(row as NativeCascadeOption);controller.setHighlightedIndex(-1);syncRows();return;
     }
     const key=row.value;
     controller.select(key);
     if(!controller.getSnapshot().open)trigger.focus({preventScroll:true});
   }
   function setHighlight(index:number){
-    highlight=index;controller.setHighlightedIndex(index);
+    controller.setHighlightedIndex(index);highlight=controller.getSnapshot().highlightedIndex;index=highlight;
+    if(disposed)return;
     if(index>=0){
       const itemHeight=virtualItemHeight();
       if(virtualEnabled()){
@@ -393,13 +406,14 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const direction=event.key==='ArrowDown'?1:-1;const first=findNextEnabledIndex(rows,-1,1);setHighlight(direction===-1&&hasEmptyRow()&&highlight===first?-1:findNextEnabledIndex(rows,highlight,direction));return;}
     if((event.key==='Home'||event.key==='End')&&event.target!==search){event.preventDefault();setHighlight(event.key==='Home'&&hasEmptyRow()?-1:findNextEnabledIndex(rows,event.key==='Home'?-1:rows.length,event.key==='Home'?1:-1));return;}
     if(event.key==='Enter'||event.key===' '&&event.target!==search){event.preventDefault();choose(highlight);return;}
-    if(event.key==='ArrowLeft'&&cascade.length&&event.target!==search){event.preventDefault();cascade.pop();syncRows();return;}
+    if(event.key==='ArrowLeft'&&cascade.length&&event.target!==search){event.preventDefault();cascade.pop();controller.setHighlightedIndex(-1);syncRows();return;}
     if(event.key==='ArrowRight'&&options.cascadeOptions&&event.target!==search){const item=rows[highlight] as NativeCascadeOption|undefined;if(item?.children?.length){event.preventDefault();choose(highlight);}return;}
     if(!searching()&&event.key.length===1){const now=Date.now();typeahead=now-typeaheadAt>700?event.key:typeahead+event.key;typeaheadAt=now;
       const match=rows.findIndex(row=>!row.disabled&&row.label.toLocaleLowerCase().startsWith(typeahead.toLocaleLowerCase()));if(match>=0){event.preventDefault();setHighlight(match);}}
   }
   function stateChanged(){
-    const open=controller.getSnapshot().open;
+    const snapshot=controller.getSnapshot(),open=snapshot.open;
+    highlight=snapshot.highlightedIndex;
     if(open!==lastOpen){
       lastOpen=open;
       if(open){
@@ -424,11 +438,11 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     on(all,'click',()=>{controller.selectAll();if(searching())search.focus();else trigger.focus();});
     on(parentAction,'click',()=>{const parent=cascade.at(-1);if(!parent||parent.disabled||!options.selectAnyLevel)return;controller.setOptions([parent]);controller.select(parent.value);if(!controller.getSnapshot().open)trigger.focus({preventScroll:true});else syncRows();});
     on(root,'keydown',key);
-    on(search,'input',()=>{query=search.value;controller.search(query);load();});
+    on(search,'input',()=>{query=search.value;scroll=0;list.scrollTop=0;controller.search(query);load();});
     on(list,'pointerdown',event=>event.preventDefault());
     on(list,'click',event=>{const target=event.target;if(target instanceof view!.Element){const row=target.closest<HTMLElement>('[data-index]');if(row&&list.contains(row))choose(Number(row.dataset.index));}});
     on(list,'scroll',()=>{scroll=list.scrollTop;if(options.virtual)renderRows(true);});
-    on(back,'click',()=>{cascade.pop();syncRows();});
+    on(back,'click',()=>{cascade.pop();controller.setHighlightedIndex(-1);syncRows();});
     on(more,'click',()=>{void(data.getSnapshot().error?data.retry():data.loadMore());});
     on(native,'invalid',event=>{event.preventDefault();trigger.focus();});
     doc.addEventListener('pointerdown',outside,true);doc.addEventListener('focusin',outside,true);

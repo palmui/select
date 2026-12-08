@@ -23,7 +23,11 @@ export function createSelectController(initial:SelectionOptions={}):SelectContro
   }
   function model():ModelValue {const selected=store.getSnapshot().selected;return options.multiple?[...selected]:selected[0]??null;}
   function close(){if(store.getSnapshot().open)publish({open:false,query:'',highlightedIndex:-1});}
-  function setOptions(items:readonly SelectionOption[]){publish({options:Object.freeze([...items]),highlightedIndex:-1});}
+  function setOptions(items:readonly SelectionOption[]){
+    const previous=store.getSnapshot(),active=previous.options[previous.highlightedIndex];
+    const highlightedIndex=previous.open&&active?items.findIndex(item=>!item.disabled&&sameSelectValue(item.value,active.value)):-1;
+    publish({options:Object.freeze([...items]),highlightedIndex});
+  }
   function blocked(){return disposed||options.disabled;}
   return {
     getSnapshot:store.getSnapshot,subscribe:store.subscribe,setValue,setOptions,close,

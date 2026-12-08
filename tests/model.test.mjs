@@ -130,3 +130,15 @@ test('lazy cascade index handles a deep hierarchy without materializing every pa
  const path=index.getPath(12000);
  assert.equal(path.length,12001);assert.equal(path[0].value,0);assert.equal(path.at(-1).value,12000);
 });
+
+test('replacing controller options preserves active identity and clears removed or disabled targets',()=>{
+ const c=createSelectController({options:[{value:NaN,label:'Numeric'},{value:'NaN',label:'Text'}]});
+ c.show();c.highlight(1);
+ c.setOptions([{value:'NaN',label:'Text'},{value:NaN,label:'Updated'}]);
+ assert.equal(c.getSnapshot().highlightedIndex,1);
+ c.setOptions([{value:NaN,label:'Disabled',disabled:true}]);
+ assert.equal(c.getSnapshot().highlightedIndex,-1);
+ c.setOptions([{value:NaN,label:'Restored'}]);c.highlight(1);
+ c.search('different query');assert.equal(c.getSnapshot().highlightedIndex,-1);
+ c.destroy();
+});

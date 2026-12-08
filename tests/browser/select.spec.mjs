@@ -353,3 +353,29 @@ test('native remote selection metadata keeps live labels and supports later sele
  await page.evaluate(()=>window.remote.setValue('later'));
  await expect(combo).toContainText('New fallback');
 });
+
+test('native option refresh preserves keyboard identity and virtual scroll without selecting a stale index',async({page})=>{
+ const combo=page.getByRole('combobox',{name:'Choice',exact:true});
+ await page.evaluate(()=>window.binding.update({virtual:true,searchable:true,nullable:false,options:Array.from({length:100},(_,i)=>({value:i,label:'Row '+i}))}));
+ await combo.click();
+ const list=page.locator('#host .dropdown-options'),search=page.locator('#host .search-input');
+ await search.press('ArrowDown');
+ await expect(search).toHaveAttribute('aria-activedescendant',await list.getByRole('option',{name:'Row 0',exact:true}).getAttribute('id'));
+ await list.evaluate(el=>{el.scrollTop=1200;el.dispatchEvent(new Event('scroll'))});
+ const top=await list.evaluate(el=>el.scrollTop);
+ expect(top).toBeGreaterThan(500);
+ await page.evaluate(()=>window.binding.update({options:Array.from({length:100},(_,i)=>({value:i,label:'Updated '+i}))}));
+ await expect.poll(()=>list.evaluate(el=>el.scrollTop)).toBe(top);
+ expect(await page.evaluate(()=>window.binding.controller.getSnapshot().highlightedIndex)).toBe(0);
+ await page.evaluate(()=>window.binding.update({options:[{value:99,label:'Other'},{value:0,label:'Same identity'}]}));
+ const same=list.getByRole('option',{name:'Same identity'});
+ await expect(search).toHaveAttribute('aria-activedescendant',await same.getAttribute('id'));
+ await search.press('Enter');
+ await expect(combo).toContainText('Same identity');
+ expect(await page.evaluate(()=>window.binding.controller.getSnapshot().selected)).toEqual([0]);
+ await combo.click();await search.press('ArrowDown');
+ await page.evaluate(()=>window.binding.update({options:[{value:99,label:'Other',disabled:true},{value:0,label:'Same identity'}]}));
+ await expect(search).not.toHaveAttribute('aria-activedescendant');
+ await search.press('Enter');await expect(combo).toHaveAttribute('aria-expanded','true');
+ expect(await page.evaluate(()=>window.binding.controller.getSnapshot().selected)).toEqual([0]);
+});
