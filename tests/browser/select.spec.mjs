@@ -302,3 +302,32 @@ test('native virtual select skips unchanged scroll windows and grouped lists ret
  });
  expect(result).toEqual({unchanged:true,advanced:true,grouped:true});
 });
+
+test('closed native popups release option nodes, clear active descendants and reopen correctly',async({page})=>{
+ const combo=page.getByRole('combobox',{name:'Choice',exact:true});
+ const list=page.locator('#host .dropdown-options');
+ const search=page.locator('#host .search-input');
+ await combo.click();
+ await page.keyboard.press('ArrowDown');
+ await expect(combo).toHaveAttribute('aria-activedescendant',/option-/);
+ await expect(search).toHaveAttribute('aria-activedescendant',/option-/);
+ await search.evaluate(el=>{
+   const event=new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true});
+   Object.defineProperty(event,'keyCode',{value:229});
+   el.dispatchEvent(event);
+ });
+ await expect(combo).toHaveAttribute('aria-expanded','true');
+ expect(await page.evaluate(()=>window.binding.controller.getSnapshot().selected)).toEqual([1]);
+ await page.keyboard.press('Escape');
+ await expect(combo).toHaveAttribute('aria-expanded','false');
+ await expect(combo).not.toHaveAttribute('aria-activedescendant');
+ await expect(search).not.toHaveAttribute('aria-activedescendant');
+ await expect(list.locator('[role="option"]')).toHaveCount(0);
+ await combo.click();
+ await expect(list.getByRole('option')).toHaveCount(3);
+ await page.keyboard.press('ArrowDown');
+ await page.keyboard.press('ArrowDown');
+ await page.keyboard.press('Enter');
+ await expect(combo).toContainText('Three');
+ await expect(list.locator('[role="option"]')).toHaveCount(0);
+});

@@ -333,6 +333,10 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     releasePosition();
     if(typeof panel.hidePopover==='function'&&panel.matches(':popover-open'))panel.hidePopover();
     panel.hidden=true;panel.style.visibility='hidden';
+    // A closed popup has no active descendant. Release the rendered rows
+    // (including consumer-rendered images) instead of retaining hidden DOM.
+    for(const target of [trigger,search])target.removeAttribute('aria-activedescendant');
+    list.replaceChildren();renderedWindow=undefined;scroll=0;list.scrollTop=0;
   }
   function close(restore=true){
     if(!controller.getSnapshot().open)return;
@@ -374,7 +378,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     }
   }
   function key(event:KeyboardEvent){
-    if(event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey)return;
+    if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey)return;
     const open=controller.getSnapshot().open;
     if(!open){if(event.target===trigger&&['ArrowDown','ArrowUp','Enter',' '].includes(event.key)){event.preventDefault();show();if(event.key.startsWith('Arrow'))setHighlight(findNextEnabledIndex(rows,-1,event.key==='ArrowDown'?1:-1));}return;}
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
