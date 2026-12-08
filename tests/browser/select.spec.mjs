@@ -184,3 +184,21 @@ test('native clear button retains keyboard activation when the popup is closed',
   await combo.evaluate(el=>el.addEventListener('click',event=>event.preventDefault(),{capture:true,once:true}))
   await combo.click();await expect(combo).toHaveAttribute('aria-expanded','false')
 })
+
+test('explicit nullable single select offers a real empty option without a fake model value',async({page})=>{
+ const combo=page.getByRole('combobox',{name:'Choice',exact:true});
+ await page.evaluate(()=>window.binding.update({nullable:true,clearable:false,placeholder:'None'}));
+ await combo.click();
+ const empty=page.getByRole('option',{name:'None',exact:true});
+ await expect(empty).toBeVisible();await expect(empty).toHaveAttribute('aria-selected','false');
+ await empty.click();await expect(combo).toContainText('None');await expect(combo).toBeFocused();
+ expect(await page.evaluate(()=>window.binding.controller.getSnapshot().selected)).toEqual([]);
+ await combo.click();await expect(empty).toHaveAttribute('aria-selected','true');
+ const search=page.getByRole('combobox',{name:'Поиск',exact:true});
+ await search.fill('Three');await expect(empty).toHaveCount(0);
+ await search.fill('');await expect(empty).toBeVisible();
+ await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowUp');await page.keyboard.press('Enter');
+ await expect(combo).toBeFocused();await expect(combo).toContainText('None');
+ await page.evaluate(()=>window.binding.update({nullable:false}));
+ await combo.click();await expect(empty).toHaveCount(0);
+});

@@ -131,6 +131,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   const selected=()=>controller.getSnapshot().selected;
   const model=():ModelValue=>options.multiple?[...selected()]:selected()[0]??null;
   const searching=()=>options.variant!=='alternative'&&options.searchable!==false&&!options.cascadeOptions;
+  // The null option is a presentation row, not a synthetic SelectValue.
+  const hasEmptyRow=()=>options.nullable===true&&!options.multiple&&!options.cascadeOptions&&!query;
+  const emptyLabel=()=>options.placeholder??'Выберите опцию';
   function indexMetadata(){
     cascadeIndex=indexCascadePaths(options.cascadeOptions??[]);
     for(const item of options.selectedOptions??[])metadata.set(item.value,item);
@@ -188,9 +191,22 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     list.setAttribute('aria-busy',String(state.isLoading||state.isLoadingMore));
     const itemHeight=Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):44;
     const useVirtual=!!options.virtual&&rows.length>20&&!rows.some(row=>row.group);
-    const window=useVirtual?virtualWindow(rows.length,itemHeight,list.clientHeight||260,scroll):{startIndex:0,endIndex:rows.length,offsetY:0,totalHeight:0};
+    const empty=hasEmptyRow(),emptyHeight=empty&&useVirtual?itemHeight:0;
+    const window=useVirtual?virtualWindow(rows.length,itemHeight,list.clientHeight||260,Math.max(0,scroll-emptyHeight)):{startIndex:0,endIndex:rows.length,offsetY:0,totalHeight:0};
     const fragment=doc.createDocumentFragment();
     const spacer=(height:number)=>{const node=el('li');node.setAttribute('role','presentation');node.setAttribute('aria-hidden','true');node.style.height=height+'px';return node;};
+    if(empty){
+      const node=el('li','palm-ui-selectbox-option'),isSelected=values.size===0;
+      node.id=id+'-option-empty';node.dataset.index='-1';node.dataset.emptyOption='';
+      node.setAttribute('role','option');node.setAttribute('aria-label',emptyLabel());
+      node.setAttribute('aria-selected',String(isSelected));
+      node.setAttribute('aria-posinset','1');node.setAttribute('aria-setsize',String(rows.length+1));
+      node.classList.toggle('is-selected',isSelected);node.classList.toggle('is-highlighted',highlight===-1);
+      if(useVirtual){node.style.height=itemHeight+'px';node.style.minHeight=itemHeight+'px';}
+      const title=el('span','option-label');title.textContent=emptyLabel();node.append(title);
+      if(isSelected){const icon=el('span','option-check');icon.append(glyph('check',16));icon.setAttribute('aria-hidden','true');node.append(icon);}
+      fragment.append(node);
+    }
     if(useVirtual)fragment.append(spacer(window.offsetY));
     let group:string|undefined, container:ParentNode=fragment;
     for(let i=window.startIndex;i<window.endIndex;i++){
@@ -205,7 +221,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
       }
       const node=el('li','palm-ui-selectbox-option');node.id=id+'-option-'+i;node.dataset.index=String(i);node.setAttribute('role','option');
       node.setAttribute('aria-label',item.label);node.setAttribute('aria-selected',String(values.has(item.value)));node.setAttribute('aria-disabled',String(!!item.disabled));
-      node.setAttribute('aria-posinset',String(i+1));node.setAttribute('aria-setsize',String(rows.length));
+      node.setAttribute('aria-posinset',String(i+1+(empty?1:0)));node.setAttribute('aria-setsize',String(rows.length+(empty?1:0)));
       node.classList.toggle('is-selected',values.has(item.value));node.classList.toggle('is-disabled',!!item.disabled);node.classList.toggle('is-highlighted',i===highlight);
       if(useVirtual){node.style.height=itemHeight+'px';node.style.minHeight=itemHeight+'px';}
       const title=el('span','option-label');renderContent(title,options.renderOption?.(item,{document:doc,index:i,selected:values.has(item.value),highlighted:i===highlight}),item.label);node.append(title);
@@ -215,7 +231,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     }
     if(useVirtual)fragment.append(spacer((rows.length-window.endIndex)*itemHeight));
     list.replaceChildren(fragment);
-    const active=highlight>=window.startIndex&&highlight<window.endIndex? id+'-option-'+highlight:null;
+    const active=empty&&highlight===-1?id+'-option-empty':highlight>=window.startIndex&&highlight<window.endIndex?id+'-option-'+highlight:null;
     for(const target of [trigger,search]){if(active&&controller.getSnapshot().open)target.setAttribute('aria-activedescendant',active);else target.removeAttribute('aria-activedescendant');}
     const labels=messages();
     status.textContent=state.error?labels.error!:state.isLoading||state.isLoadingMore?labels.loading!:rows.length?'':labels.empty!;
@@ -289,7 +305,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
       const selectedIndex=rows.findIndex(row=>selected().includes(row.value));
       if(selectedIndex>=0){
         const itemHeight=Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):44;
-        scroll=selectedIndex*itemHeight;renderRows();list.scrollTop=scroll;scroll=list.scrollTop;
+        scroll=(selectedIndex+(hasEmptyRow()?1:0))*itemHeight;renderRows();list.scrollTop=scroll;scroll=list.scrollTop;
       }
     }
     position();
@@ -310,6 +326,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(controller.getSnapshot().open&&searching())search.focus();
   }
   function choose(index:number){
+    if(index===-1&&hasEmptyRow()&&!options.disabled){
+      controller.clear();close();return;
+    }
     const row=rows[index];if(!row||row.disabled||options.disabled)return;
     if(options.cascadeOptions&&(row as NativeCascadeOption).children?.length){
       cascade.push(row as NativeCascadeOption);syncRows();return;
@@ -323,14 +342,17 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(index>=0){
       const itemHeight=Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):44;
       if(options.virtual&&rows.length>20&&!rows.some(row=>row.group)){
-        const top=index*itemHeight;
+        const top=(index+(hasEmptyRow()?1:0))*itemHeight;
         if(top<list.scrollTop)list.scrollTop=top;else if(top+itemHeight>list.scrollTop+list.clientHeight)list.scrollTop=Math.max(0,top+itemHeight-list.clientHeight);
         scroll=list.scrollTop;
       }
       renderRows();
       const node=doc.getElementById(id+'-option-'+index);
       if(node&&list.contains(node)){const box=node.getBoundingClientRect(),bounds=list.getBoundingClientRect();if(box.top<bounds.top)list.scrollTop-=bounds.top-box.top;else if(box.bottom>bounds.bottom)list.scrollTop+=box.bottom-bounds.bottom;}
-    }else renderRows();
+    }else{
+      if(hasEmptyRow()){list.scrollTop=0;scroll=0;}
+      renderRows();
+    }
   }
   function key(event:KeyboardEvent){
     if(event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey)return;
@@ -340,8 +362,8 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(event.key==='Tab')return;
     // Footer and cascade actions retain their native button activation.
     if(event.target!==trigger&&event.target!==search)return;
-    if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();setHighlight(findNextEnabledIndex(rows,highlight,event.key==='ArrowDown'?1:-1));return;}
-    if((event.key==='Home'||event.key==='End')&&event.target!==search){event.preventDefault();setHighlight(findNextEnabledIndex(rows,event.key==='Home'?-1:rows.length,event.key==='Home'?1:-1));return;}
+    if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const direction=event.key==='ArrowDown'?1:-1;const first=findNextEnabledIndex(rows,-1,1);setHighlight(direction===-1&&hasEmptyRow()&&highlight===first?-1:findNextEnabledIndex(rows,highlight,direction));return;}
+    if((event.key==='Home'||event.key==='End')&&event.target!==search){event.preventDefault();setHighlight(event.key==='Home'&&hasEmptyRow()?-1:findNextEnabledIndex(rows,event.key==='Home'?-1:rows.length,event.key==='Home'?1:-1));return;}
     if(event.key==='Enter'||event.key===' '&&event.target!==search){event.preventDefault();choose(highlight);return;}
     if(event.key==='ArrowLeft'&&cascade.length&&event.target!==search){event.preventDefault();cascade.pop();syncRows();return;}
     if(event.key==='ArrowRight'&&options.cascadeOptions&&event.target!==search){const item=rows[highlight] as NativeCascadeOption|undefined;if(item?.children?.length){event.preventDefault();choose(highlight);}return;}
