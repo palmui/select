@@ -331,3 +331,25 @@ test('closed native popups release option nodes, clear active descendants and re
  await expect(combo).toContainText('Three');
  await expect(list.locator('[role="option"]')).toHaveCount(0);
 });
+
+test('native remote selection metadata keeps live labels and supports later selection from seeds',async({page})=>{
+ const combo=page.getByRole('combobox',{name:'Remote',exact:true});
+ await page.evaluate(()=>window.remote.update({
+   multiple:false,modelValue:null,searchAsync:undefined,
+   selectedOptions:[{value:'seed',label:'Initial label'},{value:'later',label:'Later label'}],
+   load:async()=>({data:[{value:'seed',label:'Server label'}]})
+ }));
+ await page.evaluate(()=>window.remote.setValue('later'));
+ await expect(combo).toContainText('Later label');
+ await page.evaluate(()=>window.remote.setValue('seed'));
+ await expect(combo).toContainText('Initial label');
+ await combo.click();
+ await expect(page.getByRole('option',{name:'Server label'})).toBeVisible();
+ await expect(combo).toContainText('Server label');
+ await page.keyboard.press('Escape');
+ await expect(combo).toContainText('Server label');
+ await page.evaluate(()=>window.remote.update({selectedOptions:[{value:'seed',label:'Obsolete seed'},{value:'later',label:'New fallback'}]}));
+ await expect(combo).toContainText('Server label');
+ await page.evaluate(()=>window.remote.setValue('later'));
+ await expect(combo).toContainText('New fallback');
+});

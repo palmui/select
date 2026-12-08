@@ -91,6 +91,8 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   let options={...initial}, disposed=false, opening=false, lastOpen=false, query='', highlight=-1, scroll=0;
   let stopViewport:Cleanup|undefined, stopVisibility:Cleanup|undefined, observer:ResizeObserver|undefined;
   const metadata=new Map<SelectValue,NativeSelectOption>();
+  const suppliedMetadata=new Map<SelectValue,NativeSelectOption>();
+  const optionMetadata=(key:SelectValue)=>metadata.get(key)??suppliedMetadata.get(key);
   let cascade:NativeCascadeOption[]=[];
   let cascadeIndex=createCascadeIndex<NativeCascadeOption>([]);
   let rows:NativeSelectOption[]=[],groupedRows=false;
@@ -137,7 +139,10 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   const emptyLabel=()=>options.placeholder??'Выберите опцию';
   function indexMetadata(){
     cascadeIndex=createCascadeIndex(options.cascadeOptions??[]);
-    for(const item of options.selectedOptions??[])metadata.set(item.value,item);
+    // Seeds are a fallback for unloaded IDs, not an overwrite of records
+    // already observed in a live source. Keep them available for later selection.
+    suppliedMetadata.clear();
+    for(const item of options.selectedOptions??[])suppliedMetadata.set(item.value,item);
     for(const item of options.options??[])metadata.set(item.value,item);
     for(const item of cascadeIndex.nodes())metadata.set(item.value,item);
   }
@@ -176,7 +181,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(options.form===undefined)native.removeAttribute('form');else native.setAttribute('form',options.form);
     native.replaceChildren();
     if(!options.multiple&&!selected().length){const empty=el('option');empty.value='';empty.selected=true;native.append(empty);}
-    for(const key of selected()){const option=el('option');option.value=String(key);option.textContent=metadata.get(key)?.label??String(key);option.selected=true;native.append(option);}
+    for(const key of selected()){const option=el('option');option.value=String(key);option.textContent=optionMetadata(key)?.label??String(key);option.selected=true;native.append(option);}
     // No single-selection submission when empty, unless required validation needs its placeholder.
     if(!options.multiple&&!selected().length&&!options.required)native.name='';
     native.setCustomValidity(options.required&&!selected().length?messages().required!:'');
@@ -280,9 +285,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     trigger.setAttribute('aria-label',options.label||options.placeholder||'Выберите опцию');
     trigger.setAttribute('aria-expanded',String(open));search.setAttribute('aria-expanded',String(open));
     searchBox.hidden=!searching();
-    const labels=selected().map(key=>cascadeIndex.has(key)?cascadeIndex.getPath(key)!.map(item=>item.label).join(' → '):metadata.get(key)?.label??String(key));
+    const labels=selected().map(key=>cascadeIndex.has(key)?cascadeIndex.getPath(key)!.map(item=>item.label).join(' → '):optionMetadata(key)?.label??String(key));
     const fallback=labels.length?labels.join(', '):options.placeholder??'Выберите опцию';
-    const chosen=selected().map(key=>metadata.get(key)??{value:key,label:String(key)});
+    const chosen=selected().map(key=>optionMetadata(key)??{value:key,label:String(key)});
     const renderContext={document:doc,values:selected()};
     renderContent(prefix,typeaheadMode?undefined:options.renderPrefix?.(chosen,renderContext),'');
     prefix.hidden=!prefix.childNodes.length;
