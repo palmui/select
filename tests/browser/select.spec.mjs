@@ -397,3 +397,33 @@ test('native select resets do not override newer values from any public selectio
  expect(result.duringReset.value).toEqual([]);expect(result.duringReset.serialized??'').toBe('');
  expect(result.reset).toEqual({value:[1],serialized:'1',text:'One'});
 });
+
+for (const mode of ['open','closed']) {
+ test('native select distinguishes inside and outside interactions in '+mode+' nested shadow roots',async({page})=>{
+  const result=await page.evaluate(async mode=>{
+   const {mountSelect}=await import('/dist/index.js');
+   const outer=document.createElement('div');outer.style.cssText='display:block;width:260px';document.body.prepend(outer);
+   const enclosing=outer.attachShadow({mode:'closed'}),inner=document.createElement('div');enclosing.append(inner);
+   const tree=inner.attachShadow({mode}),style=document.createElement('style');
+   style.textContent='.palm-ui-selectbox{width:260px}.palm-ui-selectbox-trigger{display:block;width:240px;height:40px}.dropdown-options{height:48px;overflow:auto;list-style:none;margin:0;padding:0}.palm-ui-selectbox-option{height:24px}';
+   const host=document.createElement('div'),sibling=document.createElement('button');sibling.textContent='Other';
+   tree.append(style,host,sibling);
+   const binding=mountSelect(host,{label:'Shadow select',options:Array.from({length:10},(_,i)=>({value:i,label:'Option '+i})),modelValue:0});
+   const trigger=host.querySelector('.palm-ui-selectbox-trigger'),search=host.querySelector('input[type=search]');
+   const pointer=target=>target.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,composed:true}));
+   const open=()=>binding.controller.getSnapshot().open;
+   try {
+    binding.show();const opened=open();
+    pointer(search);search.focus();const inside=open();
+    search.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,composed:true}));
+    const highlighted=search.getAttribute('aria-activedescendant');
+    const activeOption=Boolean(highlighted&&tree.getElementById(highlighted));
+    pointer(sibling);const siblingClosed=!open();
+    binding.show();pointer(document.body);const documentClosed=!open();
+    binding.show();sibling.focus();const focusClosed=!open();
+    return {opened,inside,activeOption,siblingClosed,documentClosed,focusClosed};
+   } finally {binding.destroy();outer.remove();}
+  },mode);
+  expect(result).toEqual({opened:true,inside:true,activeOption:true,siblingClosed:true,documentClosed:true,focusClosed:true});
+ });
+}

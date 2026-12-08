@@ -1,6 +1,6 @@
 import { selectGlyph } from './glyphs.js';
 import { selectPopupGeometry, type SelectPopupAlignment } from './popup-geometry.js';
-import { createCleanupScope, listenFormReset, listenToViewport, observeAnchorVisibility, viewportBounds, type Cleanup } from '@palmui/core';
+import { createCleanupScope, listenFormReset, listenOutsideInteraction, listenToViewport, observeAnchorVisibility, viewportBounds, type Cleanup } from '@palmui/core';
 import { createSelectController, selectRevision, type SelectController, type SelectionOption } from './controller.js';
 import { createSelectData, type AsyncOptionsFn, type SelectLoadContext } from './data.js';
 import { findNextEnabledIndex, createCascadeIndex, normalizeSelection, sameSelectValue, virtualWindow, type ModelValue, type SelectValue } from './model.js';
@@ -102,7 +102,8 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   const baseline=normalizeSelection(initial.modelValue);
   const messages=()=>({search:'Поиск…',back:'Назад',selectCurrent:'Выбрать',clear:'Очистить выбор',selectAll:'Выбрать все',deselectAll:'Снять выбор',loading:'Загрузка…',empty:'Нет вариантов',error:'Не удалось загрузить варианты.',retry:'Повторить загрузку',more:'Загрузить ещё',required:'Выберите значение.',...Object.fromEntries(Object.entries(options.labels??{}).filter(([,value])=>value!==undefined))}) as Required<NativeSelectLabels>;
   const el=<K extends keyof HTMLElementTagNameMap>(tag:K,cls='')=>{const node=doc.createElement(tag);node.className=cls;return node;};
-  let id:string;do{id='palm-ui-native-select-'+ ++sequence;}while(doc.getElementById(id));
+  const tree=host.getRootNode() as Document|ShadowRoot;
+  let id:string;do{id='palm-ui-native-select-'+ ++sequence;}while(tree.getElementById(id));
   const root=el('div','palm-ui-selectbox'), label=el('label','palm-ui-selectbox-label');
   const trigger=el('button','palm-ui-selectbox-trigger'), valueText=el('span','palm-ui-selectbox-text'), chevron=el('span','chevron-icon');
   trigger.type='button';trigger.id=id;trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');
@@ -388,7 +389,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
         scroll=list.scrollTop;
       }
       renderRows();
-      const node=doc.getElementById(id+'-option-'+index);
+      const node=list.querySelector<HTMLElement>('#'+id+'-option-'+index);
       if(node&&list.contains(node)){const box=node.getBoundingClientRect(),bounds=list.getBoundingClientRect();if(box.top<bounds.top)list.scrollTop-=bounds.top-box.top;else if(box.bottom>bounds.bottom)list.scrollTop+=box.bottom-bounds.bottom;}
     }else{
       if(hasEmptyRow()){list.scrollTop=0;scroll=0;}
@@ -427,7 +428,6 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   function on<K extends keyof HTMLElementEventMap>(target:HTMLElement,type:K,handler:(event:HTMLElementEventMap[K])=>void){
     target.addEventListener(type,handler);scope.add(()=>target.removeEventListener(type,handler));
   }
-  const outside=(event:Event)=>{if(!event.composedPath().includes(root))close(false);};
   try{
     mounted.add(host);scope.add(()=>mounted.delete(host));
     host.append(root);scope.add(()=>root.remove());scope.add(releasePosition);
@@ -445,8 +445,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     on(back,'click',()=>{cascade.pop();controller.setHighlightedIndex(-1);syncRows();});
     on(more,'click',()=>{void(data.getSnapshot().error?data.retry():data.loadMore());});
     on(native,'invalid',event=>{event.preventDefault();trigger.focus();});
-    doc.addEventListener('pointerdown',outside,true);doc.addEventListener('focusin',outside,true);
-    scope.add(()=>{doc.removeEventListener('pointerdown',outside,true);doc.removeEventListener('focusin',outside,true);});
+    scope.add(listenOutsideInteraction([root],()=>close(false)));
     scope.add(listenFormReset(native,{capture(){
       const ticket=selectRevision(controller);
       return ()=>{
