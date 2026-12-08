@@ -94,3 +94,19 @@ test('render keys and exported equality agree with numeric selection identity',(
  assert.notEqual(selectValueKey(NaN),selectValueKey('NaN'));
  assert.notEqual(selectValueKey(0),selectValueKey('0'));
 });
+
+test('virtual window covers partially visible trailing rows with zero overscan',()=>{
+ assert.deepEqual(virtualWindow(100,20,100,10,0),{startIndex:0,endIndex:6,offsetY:0,totalHeight:2000});
+ assert.deepEqual(virtualWindow(100,20,100,30,0),{startIndex:1,endIndex:7,offsetY:20,totalHeight:2000});
+ assert.equal(virtualWindow(100,20,100,20,0).endIndex,6);
+ for(const count of [1,5,20,100])for(const height of [20,32,44])for(const viewport of [1,20,55,100,250]) {
+  const max=Math.max(0,count*height-viewport);
+  for(const fraction of [0,.001,.1,.25,.5,.75,.999,1]) {
+   const top=max*fraction;
+   const w=virtualWindow(count,height,viewport,top,0);
+   for(let index=0;index<count;index++)if(index*height<top+viewport&&(index+1)*height>top) {
+    assert.ok(index>=w.startIndex&&index<w.endIndex,JSON.stringify({count,height,viewport,top,index,w}));
+   }
+  }
+ }
+});

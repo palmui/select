@@ -65,7 +65,10 @@ export function virtualWindow(length: number, rowHeight: number, viewportHeight:
   const buffer = Number.isFinite(overscan) ? Math.max(0,Math.floor(overscan)) : 5;
   const visible = Math.max(1,Math.ceil(viewport/height));
   const startIndex = Math.min(Math.max(0,count-visible),Math.max(0,Math.floor(top/height)-buffer));
-  const endIndex = Math.min(count,startIndex+visible+buffer*2);
+  // A fractional scroll offset can expose one more row than ceil(viewport / height).
+  // Keep the entire visible interval even when overscan is zero.
+  const visibleEnd = Math.ceil(top/height+viewport/height);
+  const endIndex = Math.min(count,Math.max(startIndex+visible+buffer*2,visibleEnd+buffer));
   return {startIndex,endIndex,offsetY:startIndex*height,totalHeight:count*height};
 }
 export interface CascadeNode { value: SelectValue; children?: readonly CascadeNode[] | undefined }
