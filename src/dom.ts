@@ -1,7 +1,7 @@
 import { selectGlyph } from './glyphs.js';
 import { selectPopupGeometry, type SelectPopupAlignment } from './popup-geometry.js';
 import { createCleanupScope, listenFormReset, listenToViewport, observeAnchorVisibility, viewportBounds, type Cleanup } from '@palmui/core';
-import { createSelectController, type SelectController, type SelectionOption } from './controller.js';
+import { createSelectController, selectRevision, type SelectController, type SelectionOption } from './controller.js';
 import { createSelectData, type AsyncOptionsFn, type SelectLoadContext } from './data.js';
 import { findNextEnabledIndex, createCascadeIndex, normalizeSelection, sameSelectValue, virtualWindow, type ModelValue, type SelectValue } from './model.js';
 
@@ -447,7 +447,20 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     on(native,'invalid',event=>{event.preventDefault();trigger.focus();});
     doc.addEventListener('pointerdown',outside,true);doc.addEventListener('focusin',outside,true);
     scope.add(()=>{doc.removeEventListener('pointerdown',outside,true);doc.removeEventListener('focusin',outside,true);});
-    scope.add(listenFormReset(native,()=>{close(false);controller.setValue(options.multiple?[...baseline]:baseline[0]??null);options.onChange?.(model());}));
+    scope.add(listenFormReset(native,{capture(){
+      const ticket=selectRevision(controller);
+      return ()=>{
+        if(disposed)return;
+        if(ticket!==selectRevision(controller)){render();return;}
+        close(false);
+        if(disposed)return;
+        // A close observer may have synchronously selected another value.
+        if(ticket!==selectRevision(controller)){render();return;}
+        controller.setValue(options.multiple?[...baseline]:baseline[0]??null);
+        render();
+        if(!disposed)options.onChange?.(model());
+      };
+    }}));
     indexMetadata();load();render();
   }catch(error){disposed=true;try{hidePanel();}finally{scope.dispose();}throw error;}
   return {

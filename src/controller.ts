@@ -7,12 +7,15 @@ export interface SelectController extends ReadableStore<SelectionState> {
   configure(options:SelectionOptions):void; setValue(value:ModelValue):void; setOptions(options:readonly SelectionOption[]):void;
   show():void; close():void; search(query:string):void; highlight(direction:1|-1):void; setHighlightedIndex(index:number):void; select(value:SelectValue):void; selectAll():void; clear():void; destroy():void;
 }
+const selectionRevisions=new WeakMap<SelectController,()=>number>();
+/** @internal Monotonic selection writes, including explicit equal-value writes. */
+export function selectRevision(controller:SelectController):number|undefined{return selectionRevisions.get(controller)?.();}
 export function createSelectController(initial:SelectionOptions={}):SelectController {
-  let options={...initial},disposed=false;
+  let options={...initial},disposed=false,revision=0;
   const selection=(value:ModelValue|undefined)=>{const values=normalizeSelection(value);return Object.freeze(options.multiple?values:values.slice(0,1));};
   const store=createStore<SelectionState>(Object.freeze({open:false,query:'',highlightedIndex:-1,selected:selection(initial.modelValue),options:Object.freeze([...(initial.options??[])])}));
   function publish(patch:Partial<SelectionState>){if(!disposed)store.setSnapshot(Object.freeze({...store.getSnapshot(),...patch}));}
-  function setValue(value:ModelValue){const next=selection(value),previous=store.getSnapshot().selected;if(next.length===previous.length&&next.every((item,i)=>sameSelectValue(item,previous[i]!)))return;publish({selected:next});}
+  function setValue(value:ModelValue){if(disposed)return;revision++;const next=selection(value),previous=store.getSnapshot().selected;if(next.length===previous.length&&next.every((item,i)=>sameSelectValue(item,previous[i]!)))return;publish({selected:next});}
   function change(value:ModelValue){
     const expected=selection(value);
     setValue(value);
@@ -29,7 +32,7 @@ export function createSelectController(initial:SelectionOptions={}):SelectContro
     publish({options:Object.freeze([...items]),highlightedIndex});
   }
   function blocked(){return disposed||options.disabled;}
-  return {
+  const controller:SelectController={
     getSnapshot:store.getSnapshot,subscribe:store.subscribe,setValue,setOptions,close,
     configure(next){if(disposed)return;options={...next};if(next.disabled)close();if(!options.multiple&&store.getSnapshot().selected.length>1)setValue(store.getSnapshot().selected[0]??null);if(next.options)setOptions(next.options);if(next.modelValue!==undefined)setValue(next.modelValue);},
     show(){if(!blocked()&&!store.getSnapshot().open)publish({open:true,query:'',highlightedIndex:-1});},
@@ -41,4 +44,6 @@ export function createSelectController(initial:SelectionOptions={}):SelectContro
     clear(){if(!blocked()&&options.nullable!==false)change(options.multiple?[]:null);},
     destroy(){if(disposed)return;disposed=true;try{const current=store.getSnapshot();if(current.open)store.setSnapshot(Object.freeze({...current,open:false,query:'',highlightedIndex:-1}));}finally{store.destroy();}},
   };
+  selectionRevisions.set(controller,()=>revision);
+  return controller;
 }

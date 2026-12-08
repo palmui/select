@@ -379,3 +379,21 @@ test('native option refresh preserves keyboard identity and virtual scroll witho
  await search.press('Enter');await expect(combo).toHaveAttribute('aria-expanded','true');
  expect(await page.evaluate(()=>window.binding.controller.getSnapshot().selected)).toEqual([0]);
 });
+
+test('native select resets do not override newer values from any public selection entry point',async({page})=>{
+ const result=await page.evaluate(async()=>{
+   const form=document.querySelector('#form'),binding=window.binding,tick=()=>new Promise(resolve=>setTimeout(resolve,30));
+   const read=()=>({value:[...binding.controller.getSnapshot().selected],serialized:new FormData(form).get('choice'),text:document.querySelector('#host .palm-ui-selectbox-text').textContent});
+   form.reset();binding.setValue(3);await tick();const afterUpdate=read();
+   form.reset();binding.controller.setValue(3);await tick();const sameValue=read();
+   form.addEventListener('reset',()=>binding.update({modelValue:null}),{once:true});
+   form.reset();await tick();const duringReset=read();
+   form.reset();binding.setValue(3);await tick();const next=read();
+   form.reset();await tick();const reset=read();
+   return {afterUpdate,sameValue,duringReset,next,reset};
+ });
+ const three={value:[3],serialized:'3',text:'Three'};
+ expect(result.afterUpdate).toEqual(three);expect(result.sameValue).toEqual(three);expect(result.next).toEqual(three);
+ expect(result.duringReset.value).toEqual([]);expect(result.duringReset.serialized??'').toBe('');
+ expect(result.reset).toEqual({value:[1],serialized:'1',text:'One'});
+});
