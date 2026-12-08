@@ -230,3 +230,26 @@ test('native popover has no browser padding and matches fixed-panel content geom
  expect(Math.abs(geometry.offset-geometry.border)).toBeLessThan(1);
  expect(Math.abs(geometry.width-geometry.available)).toBeLessThan(1);
 });
+
+test('native virtual typeahead rows use compact default height and regular rows use the normal grid',async({page})=>{
+ const combo=page.getByRole('combobox',{name:'Choice',exact:true});
+ await page.evaluate(()=>window.binding.update({variant:'typeahead',virtual:true,nullable:false,options:Array.from({length:100},(_,i)=>({value:i,label:'Choice '+i})),modelValue:50}));
+ await combo.click();
+ const selected=page.locator('#host [role=option][aria-selected=true]');
+ await expect(selected).toBeVisible();
+ await expect(selected).toHaveCSS('height','32px');
+ await expect(selected.locator('.option-check svg')).toHaveAttribute('width','16');
+ await page.keyboard.press('Escape');
+ await page.evaluate(()=>window.binding.update({variant:'default'}));
+ await combo.click();
+ await expect(page.locator('#host [role=option]').first()).toHaveCSS('height','44px');
+ await page.keyboard.press('Escape');
+});
+test('native country rows reserve the selected check column for every option',async({page})=>{
+ await page.getByRole('combobox',{name:'Country',exact:true}).click();
+ const list=page.locator('#country [role=listbox]');
+ await expect(list).toBeVisible();
+ const edges=await list.locator('[role=option] .palm-ui-location-select__calling-code').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().right));
+ expect(edges.length).toBe(3);
+ expect(Math.max(...edges)-Math.min(...edges)).toBeLessThan(1);
+});

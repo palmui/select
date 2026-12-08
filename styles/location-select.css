@@ -23,15 +23,15 @@
 
 .palm-ui-location-select__row > .palm-ui-location-select__meta { flex: none; }
 
-.palm-ui-selectbox-option:has(> .palm-ui-location-select__row) {
+.palm-ui-selectbox-option:has(> .palm-ui-location-select__row, > .option-label > .palm-ui-location-select__row) {
   --palm-ui-location-select-check-width: var(--palm-space-5);
 }
 
-.palm-ui-selectbox-option:not(.is-selected) > .palm-ui-location-select__row {
+.palm-ui-selectbox-option:not(.is-selected) > :is(.palm-ui-location-select__row, .option-label:has(> .palm-ui-location-select__row)) {
   margin-inline-end: calc(var(--palm-ui-location-select-check-width) + var(--palm-space-2));
 }
 
-.palm-ui-selectbox-option > .palm-ui-location-select__row + .option-check {
+.palm-ui-selectbox-option:has(> .palm-ui-location-select__row, > .option-label > .palm-ui-location-select__row) > .option-check {
   inline-size: var(--palm-ui-location-select-check-width);
   justify-content: center;
 }
@@ -73,3 +73,6 @@
 
 .palm-ui-location-select__flag--native { display:inline-grid; place-items:center; font-size:var(--palm-font-size-md); line-height:1; overflow:hidden; }
 .palm-ui-location-select__flag.palm-ui-location-select__flag--native > * { display:block; inline-size:100%; block-size:100%; object-fit:cover; background-size:cover; background-position:center; border-radius:0; }
+
+/* Native group labels are plain text; Vue provides an equivalent label slot. */
+.palm-ui-selectbox-option-section:has(.palm-ui-location-select__zone) > .palm-ui-selectbox-group-label { color: var(--palm-select-muted); }

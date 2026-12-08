@@ -185,11 +185,12 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(result&&result.ownerDocument===doc&&!result.isConnected&&[1,3,11].includes(result.nodeType)){target.replaceChildren(result);return;}
     target.textContent=fallback;
   }
+  const virtualItemHeight=()=>Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):options.variant==='typeahead'?32:44;
   function renderRows(){
     const state=data.getSnapshot(), values=new Set(selected());
     list.setAttribute('aria-multiselectable',String(!!options.multiple));
     list.setAttribute('aria-busy',String(state.isLoading||state.isLoadingMore));
-    const itemHeight=Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):44;
+    const itemHeight=virtualItemHeight();
     const useVirtual=!!options.virtual&&rows.length>20&&!rows.some(row=>row.group);
     const empty=hasEmptyRow(),emptyHeight=empty&&useVirtual?itemHeight:0;
     const window=useVirtual?virtualWindow(rows.length,itemHeight,list.clientHeight||260,Math.max(0,scroll-emptyHeight)):{startIndex:0,endIndex:rows.length,offsetY:0,totalHeight:0};
@@ -202,9 +203,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
       node.setAttribute('aria-selected',String(isSelected));
       node.setAttribute('aria-posinset','1');node.setAttribute('aria-setsize',String(rows.length+1));
       node.classList.toggle('is-selected',isSelected);node.classList.toggle('is-highlighted',highlight===-1);
-      if(useVirtual){node.style.height=itemHeight+'px';node.style.minHeight=itemHeight+'px';}
+      if(useVirtual){node.style.height=itemHeight+'px';node.style.minHeight='0';}
       const title=el('span','option-label');title.textContent=emptyLabel();node.append(title);
-      if(isSelected){const icon=el('span','option-check');icon.append(glyph('check',16));icon.setAttribute('aria-hidden','true');node.append(icon);}
+      if(isSelected){const icon=el('span','option-check');icon.append(glyph('check',options.variant==='typeahead'?16:18));icon.setAttribute('aria-hidden','true');node.append(icon);}
       fragment.append(node);
     }
     if(useVirtual)fragment.append(spacer(window.offsetY));
@@ -223,10 +224,10 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
       node.setAttribute('aria-label',item.label);node.setAttribute('aria-selected',String(values.has(item.value)));node.setAttribute('aria-disabled',String(!!item.disabled));
       node.setAttribute('aria-posinset',String(i+1+(empty?1:0)));node.setAttribute('aria-setsize',String(rows.length+(empty?1:0)));
       node.classList.toggle('is-selected',values.has(item.value));node.classList.toggle('is-disabled',!!item.disabled);node.classList.toggle('is-highlighted',i===highlight);
-      if(useVirtual){node.style.height=itemHeight+'px';node.style.minHeight=itemHeight+'px';}
+      if(useVirtual){node.style.height=itemHeight+'px';node.style.minHeight='0';}
       const title=el('span','option-label');renderContent(title,options.renderOption?.(item,{document:doc,index:i,selected:values.has(item.value),highlighted:i===highlight}),item.label);node.append(title);
       if((item as NativeCascadeOption).children?.length){const icon=el('span');icon.append(glyph('chevron-right',16));icon.setAttribute('aria-hidden','true');node.append(icon);}
-      else if(values.has(item.value)){const icon=el('span','option-check');icon.append(glyph('check',16));icon.setAttribute('aria-hidden','true');node.append(icon);}
+      else if(values.has(item.value)){const icon=el('span','option-check');icon.append(glyph('check',options.variant==='typeahead'?16:18));icon.setAttribute('aria-hidden','true');node.append(icon);}
       container.append(node);
     }
     if(useVirtual)fragment.append(spacer((rows.length-window.endIndex)*itemHeight));
@@ -311,7 +312,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(options.variant==='typeahead'&&options.alignItemWithTrigger!==false&&options.virtual&&rows.length>20&&!rows.some(row=>row.group)){
       const selectedIndex=rows.findIndex(row=>selected().includes(row.value));
       if(selectedIndex>=0){
-        const itemHeight=Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):44;
+        const itemHeight=virtualItemHeight();
         scroll=(selectedIndex+(hasEmptyRow()?1:0))*itemHeight;renderRows();list.scrollTop=scroll;scroll=list.scrollTop;
       }
     }
@@ -347,7 +348,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   function setHighlight(index:number){
     highlight=index;controller.setHighlightedIndex(index);
     if(index>=0){
-      const itemHeight=Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):44;
+      const itemHeight=virtualItemHeight();
       if(options.virtual&&rows.length>20&&!rows.some(row=>row.group)){
         const top=(index+(hasEmptyRow()?1:0))*itemHeight;
         if(top<list.scrollTop)list.scrollTop=top;else if(top+itemHeight>list.scrollTop+list.clientHeight)list.scrollTop=Math.max(0,top+itemHeight-list.clientHeight);
