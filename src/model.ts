@@ -72,22 +72,38 @@ export function virtualWindow(length: number, rowHeight: number, viewportHeight:
   return {startIndex,endIndex,offsetY:startIndex*height,totalHeight:count*height};
 }
 export interface CascadeNode { value: SelectValue; children?: readonly CascadeNode[] | undefined }
-/** Index paths once, preserving existing last-value precedence; reject cycles. */
-export function indexCascadePaths<T extends CascadeNode>(roots: readonly T[]): Map<SelectValue,T[]> {
-  const map = new Map<SelectValue,T[]>();
+/** Index occurrences by value; keep parent links rather than copies of every path. */
+export function createCascadeIndex<T extends CascadeNode>(roots: readonly T[]) {
+  interface Entry { node: T; parent: Entry | undefined }
+  type Frame = { node: T; parent: Entry | undefined; exit: boolean };
+  const map = new Map<SelectValue,Entry>();
   const ancestors = new Set<CascadeNode>();
-  type Frame = { node: T; exit: boolean };
-  const path: T[] = [];
   const stack: Frame[] = [];
-  for (let i=roots.length-1;i>=0;i--) if(roots[i]) stack.push({node:roots[i]!,exit:false});
-  while(stack.length) {
-    const {node,exit}=stack.pop()!;
-    if(exit) { ancestors.delete(node);path.pop();continue; }
-    if(ancestors.has(node)) throw new TypeError('Cyclic select cascade');
-    ancestors.add(node);path.push(node);map.set(node.value,[...path]);
-    stack.push({node,exit:true});
-    const children=node.children as readonly T[] | undefined;
-    if(children) for(let i=children.length-1;i>=0;i--) if(children[i]) stack.push({node:children[i]!,exit:false});
+  for(let i=roots.length-1;i>=0;i--)if(roots[i])stack.push({node:roots[i]!,parent:undefined,exit:false});
+  while(stack.length){
+    const {node,parent,exit}=stack.pop()!;
+    if(exit){ancestors.delete(node);continue;}
+    if(ancestors.has(node))throw new TypeError('Cyclic select cascade');
+    ancestors.add(node);
+    const entry:Entry={node,parent};
+    map.set(node.value,entry);
+    stack.push({node,parent,exit:true});
+    const children=node.children as readonly T[]|undefined;
+    if(children)for(let i=children.length-1;i>=0;i--)if(children[i])stack.push({node:children[i]!,parent:entry,exit:false});
   }
-  return map;
+  function getPath(value:SelectValue):T[]|undefined {
+    let entry=map.get(value);
+    if(!entry)return;
+    const path:T[]=[];
+    for(;entry;entry=entry.parent)path.push(entry.node);
+    return path.reverse();
+  }
+  function* nodes():IterableIterator<T>{for(const entry of map.values())yield entry.node;}
+  return {has:(value:SelectValue)=>map.has(value),getPath,nodes};
+}
+/** Eager compatibility API. Prefer createCascadeIndex for large hierarchies. */
+export function indexCascadePaths<T extends CascadeNode>(roots: readonly T[]): Map<SelectValue,T[]> {
+  const index=createCascadeIndex(roots),paths=new Map<SelectValue,T[]>();
+  for(const node of index.nodes())paths.set(node.value,index.getPath(node.value)!);
+  return paths;
 }

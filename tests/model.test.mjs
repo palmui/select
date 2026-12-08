@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getNestedValue, sameSelectValue, selectValueKey, normalizeSelection, mergeOptions, toggleSelection, toggleAllSelection, findNextEnabledIndex, virtualWindow, indexCascadePaths, createSelectController } from '../dist/index.js';
+import { getNestedValue, sameSelectValue, selectValueKey, normalizeSelection, mergeOptions, toggleSelection, toggleAllSelection, findNextEnabledIndex, virtualWindow, createCascadeIndex, indexCascadePaths, createSelectController } from '../dist/index.js';
 test('nested access follows own fields, never inherited values or arrays',()=>{
  assert.equal(getNestedValue({item:{id:3}},'item.id'),3);
  assert.equal(getNestedValue(Object.create({id:3}),'id'),undefined);
@@ -109,4 +109,24 @@ test('virtual window covers partially visible trailing rows with zero overscan',
    }
   }
  }
+});
+
+test('lazy cascade index preserves occurrence paths, key identity and last-value precedence',()=>{
+ const shared={value:'shared'},first={value:'first',children:[shared,{value:NaN}]};
+ const last={value:'last',children:[shared,{value:NaN}]};
+ const index=createCascadeIndex([first,last]);
+ assert.deepEqual(index.getPath('shared'),[last,shared]);
+ assert.deepEqual(index.getPath(NaN),[last,last.children[1]]);
+ assert.deepEqual([...index.nodes()],[first,shared,last.children[1],last]);
+ assert.equal(index.has('missing'),false);assert.equal(index.getPath('missing'),undefined);
+ const path=index.getPath('shared');path.pop();assert.deepEqual(index.getPath('shared'),[last,shared]);
+ shared.children=[first];assert.throws(()=>createCascadeIndex([first]),/Cyclic/);
+});
+test('lazy cascade index handles a deep hierarchy without materializing every path',()=>{
+ let node={value:12000};
+ for(let i=11999;i>=0;i--)node={value:i,children:[node]};
+ const index=createCascadeIndex([node]);
+ assert.equal([...index.nodes()].length,12001);
+ const path=index.getPath(12000);
+ assert.equal(path.length,12001);assert.equal(path[0].value,0);assert.equal(path.at(-1).value,12000);
 });

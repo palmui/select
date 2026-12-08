@@ -3,7 +3,7 @@ import { selectPopupGeometry, type SelectPopupAlignment } from './popup-geometry
 import { createCleanupScope, listenFormReset, listenToViewport, observeAnchorVisibility, viewportBounds, type Cleanup } from '@palmui/core';
 import { createSelectController, type SelectController, type SelectionOption } from './controller.js';
 import { createSelectData, type AsyncOptionsFn, type SelectLoadContext } from './data.js';
-import { findNextEnabledIndex, indexCascadePaths, normalizeSelection, virtualWindow, type ModelValue, type SelectValue } from './model.js';
+import { findNextEnabledIndex, createCascadeIndex, normalizeSelection, virtualWindow, type ModelValue, type SelectValue } from './model.js';
 
 export interface NativeSelectOption extends SelectionOption { readonly group?: string | undefined }
 export interface NativeCascadeOption extends NativeSelectOption { readonly children?: readonly NativeCascadeOption[] | undefined }
@@ -92,7 +92,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   let stopViewport:Cleanup|undefined, stopVisibility:Cleanup|undefined, observer:ResizeObserver|undefined;
   const metadata=new Map<SelectValue,NativeSelectOption>();
   let cascade:NativeCascadeOption[]=[];
-  let cascadeIndex=new Map<SelectValue,NativeCascadeOption[]>();
+  let cascadeIndex=createCascadeIndex<NativeCascadeOption>([]);
   let rows:NativeSelectOption[]=[];
   let typeahead='', typeaheadAt=0;
   let aligned:SelectPopupAlignment|undefined;
@@ -135,10 +135,10 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   const hasEmptyRow=()=>options.nullable===true&&!options.multiple&&!options.cascadeOptions&&!query;
   const emptyLabel=()=>options.placeholder??'Выберите опцию';
   function indexMetadata(){
-    cascadeIndex=indexCascadePaths(options.cascadeOptions??[]);
+    cascadeIndex=createCascadeIndex(options.cascadeOptions??[]);
     for(const item of options.selectedOptions??[])metadata.set(item.value,item);
     for(const item of options.options??[])metadata.set(item.value,item);
-    for(const path of cascadeIndex.values()){const item=path.at(-1);if(item)metadata.set(item.value,item);}
+    for(const item of cascadeIndex.nodes())metadata.set(item.value,item);
   }
   function remember(items:readonly NativeSelectOption[]){
     const keep=new Set(selected());
@@ -269,7 +269,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     trigger.setAttribute('aria-label',options.label||options.placeholder||'Выберите опцию');
     trigger.setAttribute('aria-expanded',String(open));search.setAttribute('aria-expanded',String(open));
     searchBox.hidden=!searching();
-    const labels=selected().map(key=>cascadeIndex.has(key)?cascadeIndex.get(key)!.map(item=>item.label).join(' → '):metadata.get(key)?.label??String(key));
+    const labels=selected().map(key=>cascadeIndex.has(key)?cascadeIndex.getPath(key)!.map(item=>item.label).join(' → '):metadata.get(key)?.label??String(key));
     const fallback=labels.length?labels.join(', '):options.placeholder??'Выберите опцию';
     const chosen=selected().map(key=>metadata.get(key)??{value:key,label:String(key)});
     const renderContext={document:doc,values:selected()};
