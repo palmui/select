@@ -13,7 +13,14 @@ export function createSelectController(initial:SelectionOptions={}):SelectContro
   const store=createStore<SelectionState>(Object.freeze({open:false,query:'',highlightedIndex:-1,selected:selection(initial.modelValue),options:Object.freeze([...(initial.options??[])])}));
   function publish(patch:Partial<SelectionState>){if(!disposed)store.setSnapshot(Object.freeze({...store.getSnapshot(),...patch}));}
   function setValue(value:ModelValue){const next=selection(value),previous=store.getSnapshot().selected;if(next.length===previous.length&&next.every((item,i)=>Object.is(item,previous[i])))return;publish({selected:next});}
-  function change(value:ModelValue){setValue(value);options.onChange?.(value);}
+  function change(value:ModelValue){
+    const expected=selection(value);
+    setValue(value);
+    const current=store.getSnapshot().selected;
+    if(disposed||expected.length!==current.length||!expected.every((item,i)=>Object.is(item,current[i])))return false;
+    options.onChange?.(value);
+    return !disposed;
+  }
   function model():ModelValue {const selected=store.getSnapshot().selected;return options.multiple?[...selected]:selected[0]??null;}
   function close(){if(store.getSnapshot().open)publish({open:false,query:'',highlightedIndex:-1});}
   function setOptions(items:readonly SelectionOption[]){publish({options:Object.freeze([...items]),highlightedIndex:-1});}
@@ -28,6 +35,6 @@ export function createSelectController(initial:SelectionOptions={}):SelectContro
     select(value){if(blocked())return;const item=store.getSnapshot().options.find(item=>Object.is(item.value,value));if(!item||item.disabled)return;change(toggleSelection(model(),value,!!options.multiple,options.nullable!==false&&options.toggleSelect!==false));if(!options.multiple)close();},
     selectAll(){if(blocked()||!options.multiple)return;change(toggleAllSelection(model(),store.getSnapshot().options.filter(item=>!item.disabled).map(item=>item.value)));},
     clear(){if(!blocked()&&options.nullable!==false)change(options.multiple?[]:null);},
-    destroy(){if(disposed)return;close();disposed=true;store.destroy();},
+    destroy(){if(disposed)return;disposed=true;try{const current=store.getSnapshot();if(current.open)store.setSnapshot(Object.freeze({...current,open:false,query:'',highlightedIndex:-1}));}finally{store.destroy();}},
   };
 }

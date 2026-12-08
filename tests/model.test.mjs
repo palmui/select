@@ -49,3 +49,22 @@ test('single controller normalizes array models and nullable policy preserves se
  const before=c.getSnapshot();c.setValue(1);assert.equal(c.getSnapshot(),before);
  c.select(1);c.clear();assert.deepEqual(c.getSnapshot().selected,[1]);c.destroy();
 });
+
+test('select controller suppresses obsolete change after authoritative subscriber updates or disposal',()=>{
+ const changes=[];
+ const c=createSelectController({modelValue:1,options:[{value:1,label:'One'},{value:2,label:'Two'},{value:3,label:'Three'}],onChange:v=>changes.push(v)});
+ c.subscribe(()=>{if(c.getSnapshot().selected[0]===2)c.setValue(3)});
+ c.show();c.select(2);
+ assert.deepEqual(c.getSnapshot().selected,[3]);assert.deepEqual(changes,[]);
+ c.destroy();
+ const destroyed=createSelectController({options:[{value:1,label:'One'}],onChange:v=>changes.push(v)});
+ destroyed.subscribe(()=>{if(destroyed.getSnapshot().selected.length)destroyed.destroy()});
+ destroyed.show();destroyed.select(1);
+ assert.deepEqual(changes,[]);assert.equal(destroyed.getSnapshot().open,false);
+});
+test('controller destruction prevents synchronous reopen attempts',()=>{
+ const c=createSelectController();
+ c.show();c.subscribe(()=>{if(!c.getSnapshot().open)c.show()});
+ c.destroy();
+ assert.equal(c.getSnapshot().open,false);
+});
