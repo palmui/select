@@ -46,3 +46,26 @@ test('cancel settles a pagination call even if the provider ignores its signal',
  assert.deepEqual(data.getSnapshot().items,[2]);
  data.destroy();
 });
+
+test('synchronous abort observer cannot overwrite a newer reentrant query',async()=>{
+ const data=createSelectData(x=>x);let newestCalls=0,staleCalls=0;
+ data.reset({active:true,loader:({signal})=>{signal.addEventListener('abort',()=>data.reset({active:true,loader:async()=>{newestCalls++;return {data:[3]}}}));return new Promise(()=>{});}});
+ data.reset({active:true,loader:async()=>{staleCalls++;return {data:[2]}}});
+ await turn();assert.equal(newestCalls,1);assert.equal(staleCalls,0);assert.deepEqual(data.getSnapshot().items,[3]);assert.equal(data.getSnapshot().isLoading,false);
+ data.destroy();
+});
+test('destroy blocks reentrant reset from abort and terminal state observers',async()=>{
+ const data=createSelectData(x=>x);let calls=0;
+ const reset=()=>data.reset({active:true,loader:async()=>{calls++;return {data:[9]}}});
+ data.reset({active:true,loader:({signal})=>{signal.addEventListener('abort',reset);return new Promise(()=>{});}});
+ data.subscribe(()=>{if(!data.getSnapshot().isLoading)reset();});
+ data.destroy();await turn();assert.equal(calls,0);assert.equal(data.getSnapshot().isLoading,false);assert.deepEqual(data.getSnapshot().items,[]);
+});
+test('throwing subscribers cannot strand asynchronous loading or retry',async()=>{
+ const errors=[],data=createSelectData(x=>x,error=>errors.push(error));
+ data.subscribe(()=>{throw new Error('render failed')});
+ data.reset({active:true,loader:async()=>({data:[1],next:async()=>({data:[2]})})});
+ await turn();assert.equal(data.getSnapshot().isLoading,false);assert.deepEqual(data.getSnapshot().items,[1]);
+ await data.loadMore();assert.deepEqual(data.getSnapshot().items,[1,2]);assert.equal(data.getSnapshot().isLoadingMore,false);
+ assert.ok(errors.length>0);data.destroy();
+});

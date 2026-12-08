@@ -25,25 +25,32 @@ export interface SelectDataController<T> extends ReadableStore<SelectDataState<T
 }
 const immutable = <T>(items: readonly T[]): readonly T[] => Object.freeze([...items]);
 /** A single query owns its request, cursor, debounce and retry. No rendering, selection or framework state. */
-export function createSelectData<T>(valueOf: (item:T)=>SelectValue): SelectDataController<T> {
+export function createSelectData<T>(valueOf: (item:T)=>SelectValue, onObserverError?: (error:unknown)=>void): SelectDataController<T> {
   const store=createStore<SelectDataState<T>>(Object.freeze({items:immutable<T>([]),isLoading:false,isLoadingMore:false,error:null,hasMore:false,revision:0}));
   let controller:AbortController|undefined, timer:ReturnType<typeof setTimeout>|undefined;
   let next:AsyncOptionsFn<T>|null=null;
   let failed:{loader:AsyncOptionsFn<T>;append:boolean}|undefined;
   let revision=0, active=false, disposed=false;
   function publish(patch:Partial<SelectDataState<T>>) {
-    if(!disposed) store.setSnapshot(Object.freeze({...store.getSnapshot(),...patch}));
+    if(!disposed) notify(patch);
+  }
+  function notify(patch:Partial<SelectDataState<T>>) {
+    try{store.setSnapshot(Object.freeze({...store.getSnapshot(),...patch}));}
+    catch(error){try{onObserverError?.(error);}catch{/* Observers do not own request lifetime. */}}
   }
   function cancel() {
-    revision++;
+    const version=++revision,previous=controller;
     if(timer!==undefined) clearTimeout(timer);
-    timer=undefined;controller?.abort();controller=undefined;next=null;failed=undefined;
+    // Detach all obsolete state before invoking synchronous abort listeners.
+    timer=undefined;controller=undefined;next=null;failed=undefined;
+    previous?.abort();
+    return version;
   }
   async function request(loader:AsyncOptionsFn<T>,append:boolean,version=revision):Promise<void> {
     if(disposed||!active||version!==revision||controller) return;
     const token=new AbortController(); controller=token;
     const current=()=>!disposed&&active&&revision===version&&controller===token&&!token.signal.aborted;
-    publish({isLoading:!append,isLoadingMore:append,error:null}); failed=undefined;
+    failed=undefined;publish({isLoading:!append,isLoadingMore:append,error:null});
     try {
       if(!current())return;
       let stop: () => void = () => {};
@@ -73,10 +80,12 @@ export function createSelectData<T>(valueOf: (item:T)=>SelectValue): SelectDataC
   }
   function reset(source:DataSource<T>) {
     if(disposed)return;
-    cancel();active=source.active;
+    const version=cancel();
+    if(disposed||version!==revision)return;
+    active=source.active;
     const loader=source.loader;
-    const version=revision;
     const items=immutable(mergeOptions([],source.items??[],valueOf));
+    if(disposed||version!==revision)return;
     const loading=active&&!!loader;
     publish({items,isLoading:loading,isLoadingMore:false,error:null,hasMore:false,revision});
     if(!loading||!loader||disposed||version!==revision)return;
@@ -94,6 +103,6 @@ export function createSelectData<T>(valueOf: (item:T)=>SelectValue): SelectDataC
       const state=store.getSnapshot();
       return failed&&!state.isLoading&&!state.isLoadingMore?request(failed.loader,failed.append):Promise.resolve();
     },
-    destroy(){if(!disposed){cancel();active=false;publish({isLoading:false,isLoadingMore:false,hasMore:false,error:null});disposed=true;store.destroy();}},
+    destroy(){if(!disposed){disposed=true;active=false;try{cancel();notify({isLoading:false,isLoadingMore:false,hasMore:false,error:null});}finally{store.destroy();}}},
   };
 }
