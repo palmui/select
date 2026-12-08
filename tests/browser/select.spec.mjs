@@ -275,3 +275,30 @@ test('live timezone clock does not schedule another timer after disposal inside 
  });
  expect(result).toEqual({before:1,after:0,removed:true});
 });
+
+test('native virtual select skips unchanged scroll windows and grouped lists retain their rows',async({page})=>{
+ await page.goto('/tests/browser/fixture.html');
+ await expect(page.locator('body')).toHaveAttribute('data-ready','true');
+ const result=await page.evaluate(()=>{
+   const binding=window.binding;
+   const source=Array.from({length:100},(_,i)=>({value:i,label:'Choice '+i}));
+   let calls=0;
+   binding.update({virtual:true,searchable:false,nullable:false,options:source,renderOption:item=>{calls++;return item.label;}});
+   binding.show();
+   const list=document.querySelector('#host [role=listbox]');
+   const first=list.querySelector('[data-index="0"]');
+   const before=calls;
+   list.dispatchEvent(new Event('scroll'));
+   const unchanged=calls===before&&list.querySelector('[data-index="0"]')===first;
+   list.scrollTop=1200;
+   list.dispatchEvent(new Event('scroll'));
+   const advanced=calls>before&&list.querySelector('[data-index="0"]')===null;
+   binding.close();
+   binding.update({options:source.map(item=>({...item,group:'Group'}))});
+   binding.show();
+   const grouped=list.querySelector('[data-index="0"]'),count=calls;
+   list.scrollTop=80;list.dispatchEvent(new Event('scroll'));
+   return {unchanged,advanced,grouped:calls===count&&list.querySelector('[data-index="0"]')===grouped};
+ });
+ expect(result).toEqual({unchanged:true,advanced:true,grouped:true});
+});

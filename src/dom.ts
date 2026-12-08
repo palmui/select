@@ -93,7 +93,8 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   const metadata=new Map<SelectValue,NativeSelectOption>();
   let cascade:NativeCascadeOption[]=[];
   let cascadeIndex=createCascadeIndex<NativeCascadeOption>([]);
-  let rows:NativeSelectOption[]=[];
+  let rows:NativeSelectOption[]=[],groupedRows=false;
+  let renderedWindow:{startIndex:number;endIndex:number;itemHeight:number;empty:boolean}|undefined;
   let typeahead='', typeaheadAt=0;
   let aligned:SelectPopupAlignment|undefined;
   const baseline=normalizeSelection(initial.modelValue);
@@ -160,6 +161,8 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
         seen.add(row.value);rows.push(row);
       }
     }else rows=[...local].filter(item=>!q||options.searchAsync||item.label.toLocaleLowerCase().includes(q));
+    groupedRows=rows.some(row=>!!row.group);
+    renderedWindow=undefined;
     highlight=-1;scroll=0;list.scrollTop=0;controller.setOptions(rows);render();
   }
   function load(){
@@ -186,14 +189,21 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     target.textContent=fallback;
   }
   const virtualItemHeight=()=>Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):options.variant==='typeahead'?32:44;
-  function renderRows(){
-    const state=data.getSnapshot(), values=new Set(selected());
-    list.setAttribute('aria-multiselectable',String(!!options.multiple));
-    list.setAttribute('aria-busy',String(state.isLoading||state.isLoadingMore));
+  const virtualEnabled=()=>!!options.virtual&&rows.length>20&&!groupedRows;
+  function renderRows(scrollOnly=false){
+    if(disposed||!controller.getSnapshot().open)return;
+    const useVirtual=virtualEnabled();
+    if(scrollOnly&&!useVirtual)return;
     const itemHeight=virtualItemHeight();
-    const useVirtual=!!options.virtual&&rows.length>20&&!rows.some(row=>row.group);
     const empty=hasEmptyRow(),emptyHeight=empty&&useVirtual?itemHeight:0;
     const window=useVirtual?virtualWindow(rows.length,itemHeight,list.clientHeight||260,Math.max(0,scroll-emptyHeight)):{startIndex:0,endIndex:rows.length,offsetY:0,totalHeight:0};
+    if(scrollOnly&&renderedWindow&&renderedWindow.startIndex===window.startIndex&&renderedWindow.endIndex===window.endIndex&&renderedWindow.itemHeight===itemHeight&&renderedWindow.empty===empty)return;
+    renderedWindow=useVirtual?{startIndex:window.startIndex,endIndex:window.endIndex,itemHeight,empty}:undefined;
+    const state=data.getSnapshot(), values=new Set(selected());
+    if(!scrollOnly){
+      list.setAttribute('aria-multiselectable',String(!!options.multiple));
+      list.setAttribute('aria-busy',String(state.isLoading||state.isLoadingMore));
+    }
     const fragment=doc.createDocumentFragment();
     const spacer=(height:number)=>{const node=el('li');node.setAttribute('role','presentation');node.setAttribute('aria-hidden','true');node.style.height=height+'px';return node;};
     if(empty){
@@ -234,6 +244,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     list.replaceChildren(fragment);
     const active=empty&&highlight===-1?id+'-option-empty':highlight>=window.startIndex&&highlight<window.endIndex?id+'-option-'+highlight:null;
     for(const target of [trigger,search]){if(active&&controller.getSnapshot().open)target.setAttribute('aria-activedescendant',active);else target.removeAttribute('aria-activedescendant');}
+    if(scrollOnly)return;
     const labels=messages();
     status.textContent=state.error?labels.error!:state.isLoading||state.isLoadingMore?labels.loading!:rows.length?'':labels.empty!;
     status.hidden=!status.textContent;
@@ -298,7 +309,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     panel.style.width=geometry.width+'px';panel.style.maxHeight=geometry.maxHeight+'px';
     panel.style.left=geometry.left+'px';panel.style.top=geometry.top+'px';panel.style.transform=geometry.transform??'';
     panel.dataset.placement=geometry.placement;panel.style.visibility='visible';
-    if(geometry.scrollTop!==undefined){list.scrollTop=geometry.scrollTop;scroll=list.scrollTop;if(options.virtual)renderRows();}
+    if(geometry.scrollTop!==undefined){list.scrollTop=geometry.scrollTop;scroll=list.scrollTop;if(options.virtual)renderRows(true);}
   }
   function releasePosition(){aligned=undefined;stopViewport?.();stopVisibility?.();observer?.disconnect();stopViewport=stopVisibility=undefined;observer=undefined;}
   function showPanel(){
@@ -309,7 +320,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     stopViewport=listenToViewport(view!,position,event=>{if(!event.composedPath().includes(panel))position();},position);
     stopVisibility=observeAnchorVisibility(trigger,()=>close(false));
     if(view!.ResizeObserver){observer=new view!.ResizeObserver(position);observer.observe(trigger);observer.observe(panel);}
-    if(options.variant==='typeahead'&&options.alignItemWithTrigger!==false&&options.virtual&&rows.length>20&&!rows.some(row=>row.group)){
+    if(options.variant==='typeahead'&&options.alignItemWithTrigger!==false&&virtualEnabled()){
       const selectedIndex=rows.findIndex(row=>selected().includes(row.value));
       if(selectedIndex>=0){
         const itemHeight=virtualItemHeight();
@@ -349,7 +360,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     highlight=index;controller.setHighlightedIndex(index);
     if(index>=0){
       const itemHeight=virtualItemHeight();
-      if(options.virtual&&rows.length>20&&!rows.some(row=>row.group)){
+      if(virtualEnabled()){
         const top=(index+(hasEmptyRow()?1:0))*itemHeight;
         if(top<list.scrollTop)list.scrollTop=top;else if(top+itemHeight>list.scrollTop+list.clientHeight)list.scrollTop=Math.max(0,top+itemHeight-list.clientHeight);
         scroll=list.scrollTop;
@@ -407,7 +418,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     on(search,'input',()=>{query=search.value;controller.search(query);load();});
     on(list,'pointerdown',event=>event.preventDefault());
     on(list,'click',event=>{const target=event.target;if(target instanceof view!.Element){const row=target.closest<HTMLElement>('[data-index]');if(row&&list.contains(row))choose(Number(row.dataset.index));}});
-    on(list,'scroll',()=>{scroll=list.scrollTop;if(options.virtual)renderRows();});
+    on(list,'scroll',()=>{scroll=list.scrollTop;if(options.virtual)renderRows(true);});
     on(back,'click',()=>{cascade.pop();syncRows();});
     on(more,'click',()=>{void(data.getSnapshot().error?data.retry():data.loadMore());});
     on(native,'invalid',event=>{event.preventDefault();trigger.focus();});
