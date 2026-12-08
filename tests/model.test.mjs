@@ -68,3 +68,20 @@ test('controller destruction prevents synchronous reopen attempts',()=>{
  c.destroy();
  assert.equal(c.getSnapshot().open,false);
 });
+
+test('numeric identity is consistent with Map, Set and includes',()=>{
+ assert.deepEqual(normalizeSelection([NaN,NaN,-0,0,'0']),[NaN,0,'0']);
+ assert.deepEqual(toggleSelection([NaN],NaN,true),[]);
+ assert.deepEqual(toggleSelection([-0],0,true),[]);
+ assert.deepEqual(toggleSelection([0],-0,true),[]);
+ assert.equal(toggleSelection(NaN,NaN,false),null);
+ assert.deepEqual(toggleAllSelection([NaN,0],[NaN,-0]),[]);
+ const changes=[];
+ const c=createSelectController({multiple:true,options:[{value:NaN,label:'NaN'},{value:-0,label:'Zero'},{value:'0',label:'String'}],onChange:v=>changes.push(v)});
+ c.select(NaN);c.select(NaN);c.select(0);
+ assert.deepEqual(c.getSnapshot().selected,[0]);
+ const before=c.getSnapshot();c.setValue(-0);assert.equal(c.getSnapshot(),before);
+ c.select(-0);c.select('0');
+ assert.deepEqual(changes,[[NaN],[],[0],[],['0']]);
+ c.destroy();
+});

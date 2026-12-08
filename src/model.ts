@@ -1,5 +1,9 @@
 export type SelectValue = string | number;
 export type ModelValue = SelectValue | SelectValue[] | null;
+/** SameValueZero, matching Map, Set and Array.includes. */
+export function sameSelectValue(left: SelectValue, right: SelectValue): boolean {
+  return left === right || (Number.isNaN(left) && Number.isNaN(right));
+}
 export interface SelectableOption { readonly disabled?: boolean | undefined }
 export function getNestedValue(object: unknown, key: string): unknown {
   if (!key) return undefined;
@@ -22,7 +26,7 @@ export function mergeOptions<T>(previous: readonly T[], incoming: readonly T[], 
 export function toggleSelection(model: ModelValue | undefined, value: SelectValue, multiple: boolean, toggle = true): ModelValue {
   const selected = normalizeSelection(model);
   if (!multiple) return toggle && selected.includes(value) ? null : value;
-  const index = selected.indexOf(value);
+  const index = selected.findIndex(item => sameSelectValue(item, value));
   if (index >= 0) selected.splice(index,1);
   else selected.push(value);
   return selected;
