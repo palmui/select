@@ -249,6 +249,11 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     root.dataset.variant=options.variant??'default';
     const alternative=options.variant==='alternative';
     trigger.classList.toggle('palm-ui-selectbox-hitbox',alternative);
+    trigger.classList.toggle('palm-ui-alternative-select-trigger',alternative);
+    panel.classList.toggle('palm-ui-alternative-select-content',alternative);
+    list.classList.toggle('palm-ui-alternative-select-viewport',alternative);
+    const arrow=chevron.firstElementChild;
+    if(arrow){arrow.setAttribute('width',alternative?'16':'18');arrow.setAttribute('height',alternative?'16':'18');}
     valueText.classList.toggle('palm-ui-selectbox-alternative-value',alternative);
     chevron.classList.toggle('palm-ui-selectbox-alternative-chevron',alternative);
     root.classList.toggle('is-open',open);root.classList.toggle('is-disabled',!!options.disabled);root.classList.toggle('is-error',!!options.error);
@@ -287,7 +292,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
         selectedMetrics={contentCenter:row.top-menu.top+list.scrollTop+row.height/2,contentHeight:panel.offsetHeight-list.clientHeight+list.scrollHeight};
       }
     }
-    const geometry=selectPopupGeometry({anchor:rect,viewport:v,popupHeight:panel.offsetHeight,alignSelected,selected:selectedMetrics,previousAlignment:aligned});
+    const geometry=selectPopupGeometry({anchor:rect,viewport:v,popupWidth:panel.getBoundingClientRect().width,popupHeight:panel.offsetHeight,fitContent:options.variant==='alternative',alignSelected,selected:selectedMetrics,previousAlignment:aligned});
     aligned=geometry.alignment;
     panel.style.width=geometry.width+'px';panel.style.maxHeight=geometry.maxHeight+'px';
     panel.style.left=geometry.left+'px';panel.style.top=geometry.top+'px';panel.style.transform=geometry.transform??'';
@@ -297,6 +302,8 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   function releasePosition(){aligned=undefined;stopViewport?.();stopVisibility?.();observer?.disconnect();stopViewport=stopVisibility=undefined;observer=undefined;}
   function showPanel(){
     panel.hidden=false;panel.style.visibility='hidden';
+    // Measure the intrinsic popup width anew on each opening, not the prior anchor's width.
+    panel.style.width='';panel.style.maxHeight='';
     if(typeof panel.showPopover==='function'&&!panel.matches(':popover-open'))panel.showPopover();
     stopViewport=listenToViewport(view!,position,event=>{if(!event.composedPath().includes(panel))position();},position);
     stopVisibility=observeAnchorVisibility(trigger,()=>close(false));

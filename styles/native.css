@@ -11,3 +11,7 @@
 
 .palm-ui-native-select-control > .palm-ui-selectbox-hitbox { position:relative; }
 .palm-ui-native-select-control .option-label { overflow:hidden; text-overflow:ellipsis; }
+
+/* Native alternative mode uses the same sized glyph and trigger as the Vue renderer. */
+.palm-ui-native-select-control > .palm-ui-alternative-select-trigger > .palm-ui-selectbox-alternative-chevron { display: flex; flex: none; }
+.palm-ui-native-select-control > .palm-ui-alternative-select-trigger > .palm-ui-selectbox-alternative-value { min-inline-size: 0; }

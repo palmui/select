@@ -202,3 +202,17 @@ test('explicit nullable single select offers a real empty option without a fake 
  await page.evaluate(()=>window.binding.update({nullable:false}));
  await combo.click();await expect(empty).toHaveCount(0);
 });
+
+test('alternative select exposes common presentation hooks and measures its popup on each open',async({page})=>{
+ await page.evaluate(()=>window.binding.update({variant:'alternative',modelValue:3,alignItemWithTrigger:true,nullable:true}));
+ const combo=page.getByRole('combobox',{name:'Choice',exact:true});
+ await expect(combo).toHaveClass(/palm-ui-alternative-select-trigger/);
+ await expect(combo.locator('.palm-ui-selectbox-alternative-chevron svg')).toHaveAttribute('width','16');
+ await combo.click();const popup=page.locator('#host .palm-ui-alternative-select-content');
+ await expect(popup).toBeVisible();await expect(popup.locator('.palm-ui-alternative-select-viewport')).toBeVisible();
+ const a=await combo.boundingBox(),b=await popup.boundingBox();expect(b.width).toBeGreaterThanOrEqual(a.width-1);
+ await page.keyboard.press('Escape');
+ await page.evaluate(()=>window.binding.update({variant:'default'}));
+ await expect(combo).not.toHaveClass(/palm-ui-alternative-select-trigger/);
+ await expect(combo.locator('.chevron-icon svg')).toHaveAttribute('width','18');
+});
