@@ -1,6 +1,6 @@
 # Palm UI Select
 
-Framework-independent select algorithms, headless selection controller and asynchronous option loader. No Vue, React or DOM rendering imports. Shared styles cover the existing default and alternative Select views.
+Framework-independent select algorithms, headless selection controller and asynchronous option loader. No Vue, React or DOM rendering imports. Shared styles cover the existing default and `typeahead` Select views.
 
 `createSelectData(valueOf)` owns request invalidation, debounce, pagination, duplicate IDs and retry. `reset({active,items,loader,delay})` cancels the previous query, including in-flight requests whose providers ignore AbortSignal. Consumers read stable immutable snapshots and subscribe. `loadMore` never overlaps a request; `retry` repeats the failed cursor. An empty page may still have a continuation.
 
@@ -10,11 +10,11 @@ Import tokens and shared styles before `@palmui/select/styles.css`. Independent 
 
 ## Vanilla renderer
 
-`mountSelect(host, options)` creates an accessible combobox/listbox with native form ownership, optional search, multiple selection, group labels, cursor loading/retry, fixed-height virtual rows, and drill-down leaf selection. It supports `setValue`, `update`, `show`, `close`, `focus` and `destroy`. Option labels are text; caller content is not interpreted as HTML. Load `@palmui/styles/index.css` alongside tokens and select CSS. The alternative mode uses typeahead. Vue-specific scoped slots and richer tag layouts remain adapter-specific. Existing DOM inside the host is not replaced.
+`mountSelect(host, options)` creates an accessible combobox/listbox with native form ownership, optional search, multiple selection, group labels, cursor loading/retry, fixed-height virtual rows, and drill-down leaf selection. It supports `setValue`, `update`, `show`, `close`, `focus` and `destroy`. Option labels are text; caller content is not interpreted as HTML. Load `@palmui/styles/index.css` alongside tokens and select CSS. The `typeahead` variant uses a compact, search-input-free list with keyboard prefix matching. Vue-specific scoped slots and richer tag layouts remain adapter-specific. Existing DOM inside the host is not replaced.
 
 Native selection also supports `clearable`, `nullable`, `showSelectAll` (current enabled rows only), `selectAnyLevel`, `appearance`, `size`, `error` and customizable `labels`. Use `update()` for presentation changes without restarting the current query. `native.css` is included in the aggregate stylesheet and is also exported individually. Single selection normalizes an array model to its first value.
 
-`renderOption(option, context)` and `renderSelection(options, context)` accept a string (text only) or a fresh detached Node from the owning document. Callbacks are presentation factories, not stateful component instances: do not return connected nodes or interactive controls, and do not allocate unmanaged external resources. Option accessibility is based on the canonical label. Alternative mode supports selected-row alignment via `alignItemWithTrigger`, with shared `selectPopupGeometry` for adapter reuse. The geometry is framework-independent and supports viewport offsets and virtualized list measurements.
+`renderOption(option, context)` and `renderSelection(options, context)` accept a string (text only) or a fresh detached Node from the owning document. Callbacks are presentation factories, not stateful component instances: do not return connected nodes or interactive controls, and do not allocate unmanaged external resources. Option accessibility is based on the canonical label. Typeahead mode supports selected-row alignment via `alignItemWithTrigger`, with shared `selectPopupGeometry` for adapter reuse. The geometry is framework-independent and supports viewport offsets and virtualized list measurements.
 
 ## Location selection algorithms
 
@@ -28,4 +28,4 @@ The native Select also accepts `search(query, rows)` for synchronous alias match
 
 Native Select uses the same explicit field-size tokens as the framework adapter; omitting size inherits ambient density. The default trigger draws SVG chevron/clear/search icons, with clear preceding the chevron in logical order.
 
-`renderPrefix` is an optional presentation callback with the same detached-content contract as `renderSelection`. It runs for default Select even when the selection is empty; it is hidden for alternative Select. Location selectors use it to keep their flag/time-zone prefix visible with the placeholder. A caller-supplied detached `img` from `renderFlag` is used directly as decorative content with the shared flag class; other nodes keep the clipped flag frame.
+`renderPrefix` is an optional presentation callback with the same detached-content contract as `renderSelection`. It runs for default Select even when the selection is empty; it is hidden for typeahead Select. Location selectors use it to keep their flag/time-zone prefix visible with the placeholder. A caller-supplied detached `img` from `renderFlag` is used directly as decorative content with the shared flag class; other nodes keep the clipped flag frame.

@@ -26,7 +26,7 @@
     },
     "./styles.css": "./styles/index.css",
     "./select.css": "./styles/select.css",
-    "./alternative-select.css": "./styles/alternative-select.css",
+    "./typeahead-select.css": "./styles/typeahead-select.css",
     "./native.css": "./styles/native.css",
     "./location-select.css": "./styles/location-select.css"
   },

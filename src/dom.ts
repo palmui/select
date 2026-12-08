@@ -63,7 +63,7 @@ export interface NativeSelectOptions {
   required?: boolean | undefined;
   disabled?: boolean | undefined;
   toggleSelect?: boolean | undefined;
-  variant?: 'default' | 'alternative' | undefined;
+  variant?: 'default' | 'typeahead' | undefined;
   virtual?: boolean | undefined;
   itemHeight?: number | undefined;
   debounceMs?: number | undefined;
@@ -125,12 +125,12 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   root.append(label,control,panel,native);
   const data=createSelectData<NativeSelectOption>(item=>item.value);
   const controller=createSelectController({
-    multiple:initial.multiple,disabled:initial.disabled,toggleSelect:initial.toggleSelect??initial.variant!=='alternative',nullable:initial.nullable,
+    multiple:initial.multiple,disabled:initial.disabled,toggleSelect:initial.toggleSelect??initial.variant!=='typeahead',nullable:initial.nullable,
     modelValue:initial.modelValue,onChange(value){options.onChange?.(value);root.dispatchEvent(new view!.Event('change',{bubbles:true}));},
   });
   const selected=()=>controller.getSnapshot().selected;
   const model=():ModelValue=>options.multiple?[...selected()]:selected()[0]??null;
-  const searching=()=>options.variant!=='alternative'&&options.searchable!==false&&!options.cascadeOptions;
+  const searching=()=>options.variant!=='typeahead'&&options.searchable!==false&&!options.cascadeOptions;
   // The null option is a presentation row, not a synthetic SelectValue.
   const hasEmptyRow=()=>options.nullable===true&&!options.multiple&&!options.cascadeOptions&&!query;
   const emptyLabel=()=>options.placeholder??'Выберите опцию';
@@ -247,15 +247,15 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(disposed)return;
     const open=controller.getSnapshot().open;
     root.dataset.variant=options.variant??'default';
-    const alternative=options.variant==='alternative';
-    trigger.classList.toggle('palm-ui-selectbox-hitbox',alternative);
-    trigger.classList.toggle('palm-ui-alternative-select-trigger',alternative);
-    panel.classList.toggle('palm-ui-alternative-select-content',alternative);
-    list.classList.toggle('palm-ui-alternative-select-viewport',alternative);
+    const typeaheadMode=options.variant==='typeahead';
+    trigger.classList.toggle('palm-ui-selectbox-hitbox',typeaheadMode);
+    trigger.classList.toggle('palm-ui-typeahead-select-trigger',typeaheadMode);
+    panel.classList.toggle('palm-ui-typeahead-select-content',typeaheadMode);
+    list.classList.toggle('palm-ui-typeahead-select-viewport',typeaheadMode);
     const arrow=chevron.firstElementChild;
-    if(arrow){arrow.setAttribute('width',alternative?'16':'18');arrow.setAttribute('height',alternative?'16':'18');}
-    valueText.classList.toggle('palm-ui-selectbox-alternative-value',alternative);
-    chevron.classList.toggle('palm-ui-selectbox-alternative-chevron',alternative);
+    if(arrow){arrow.setAttribute('width',typeaheadMode?'16':'18');arrow.setAttribute('height',typeaheadMode?'16':'18');}
+    valueText.classList.toggle('palm-ui-selectbox-typeahead-value',typeaheadMode);
+    chevron.classList.toggle('palm-ui-selectbox-typeahead-chevron',typeaheadMode);
     root.classList.toggle('is-open',open);root.classList.toggle('is-disabled',!!options.disabled);root.classList.toggle('is-error',!!options.error);
     for(const size of ['sm','md','lg']){root.classList.toggle('palm-ui-selectbox--'+size,options.size===size);root.classList.toggle('palm-ui-field-size--'+size,options.size===size);}
     for(const appearance of ['subtle','filled','transparent','transparent-strong','borderless','borderless-raised'])root.classList.toggle('palm-ui-field-appearance--'+appearance,(options.appearance??'filled')===appearance);
@@ -272,7 +272,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     const fallback=labels.length?labels.join(', '):options.placeholder??'Выберите опцию';
     const chosen=selected().map(key=>metadata.get(key)??{value:key,label:String(key)});
     const renderContext={document:doc,values:selected()};
-    renderContent(prefix,alternative?undefined:options.renderPrefix?.(chosen,renderContext),'');
+    renderContent(prefix,typeaheadMode?undefined:options.renderPrefix?.(chosen,renderContext),'');
     prefix.hidden=!prefix.childNodes.length;
     renderContent(valueText,chosen.length?options.renderSelection?.(chosen,renderContext):undefined,fallback);
     valueText.classList.toggle('is-placeholder',!labels.length);
@@ -283,7 +283,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(!controller.getSnapshot().open||disposed)return;
     const rect=trigger.getBoundingClientRect(),v=viewportBounds(view!);
     if(!trigger.isConnected||rect.bottom<=v.top||rect.top>=v.top+v.height||rect.right<=v.left||rect.left>=v.left+v.width){close(false);return;}
-    const alignSelected=options.variant==='alternative'&&options.alignItemWithTrigger!==false&&!options.cascadeOptions;
+    const alignSelected=options.variant==='typeahead'&&options.alignItemWithTrigger!==false&&!options.cascadeOptions;
     let selectedMetrics:{contentCenter:number;contentHeight:number}|undefined;
     if(alignSelected&&!aligned){
       const selectedRow=list.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
@@ -292,7 +292,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
         selectedMetrics={contentCenter:row.top-menu.top+list.scrollTop+row.height/2,contentHeight:panel.offsetHeight-list.clientHeight+list.scrollHeight};
       }
     }
-    const geometry=selectPopupGeometry({anchor:rect,viewport:v,popupWidth:panel.getBoundingClientRect().width,popupHeight:panel.offsetHeight,fitContent:options.variant==='alternative',alignSelected,selected:selectedMetrics,previousAlignment:aligned});
+    const geometry=selectPopupGeometry({anchor:rect,viewport:v,popupWidth:panel.getBoundingClientRect().width,popupHeight:panel.offsetHeight,fitContent:options.variant==='typeahead',alignSelected,selected:selectedMetrics,previousAlignment:aligned});
     aligned=geometry.alignment;
     panel.style.width=geometry.width+'px';panel.style.maxHeight=geometry.maxHeight+'px';
     panel.style.left=geometry.left+'px';panel.style.top=geometry.top+'px';panel.style.transform=geometry.transform??'';
@@ -308,7 +308,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     stopViewport=listenToViewport(view!,position,event=>{if(!event.composedPath().includes(panel))position();},position);
     stopVisibility=observeAnchorVisibility(trigger,()=>close(false));
     if(view!.ResizeObserver){observer=new view!.ResizeObserver(position);observer.observe(trigger);observer.observe(panel);}
-    if(options.variant==='alternative'&&options.alignItemWithTrigger!==false&&options.virtual&&rows.length>20&&!rows.some(row=>row.group)){
+    if(options.variant==='typeahead'&&options.alignItemWithTrigger!==false&&options.virtual&&rows.length>20&&!rows.some(row=>row.group)){
       const selectedIndex=rows.findIndex(row=>selected().includes(row.value));
       if(selectedIndex>=0){
         const itemHeight=Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):44;
@@ -424,7 +424,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
       const reload=['options','selectedOptions','load','searchAsync','cascadeOptions','debounceMs'].some(key=>!Object.is(previous[key as keyof NativeSelectOptions],options[key as keyof NativeSelectOptions]));
       if(reload)indexMetadata();
       if(previous.variant!==options.variant||previous.multiple!==options.multiple)close(false);
-      controller.configure({multiple:options.multiple,disabled:options.disabled,toggleSelect:options.toggleSelect??options.variant!=='alternative',nullable:options.nullable,onChange(value){options.onChange?.(value);root.dispatchEvent(new view!.Event('change',{bubbles:true}));}});
+      controller.configure({multiple:options.multiple,disabled:options.disabled,toggleSelect:options.toggleSelect??options.variant!=='typeahead',nullable:options.nullable,onChange(value){options.onChange?.(value);root.dispatchEvent(new view!.Event('change',{bubbles:true}));}});
       if(Object.hasOwn(next,'modelValue'))controller.setValue(next.modelValue??null);
       if(reload){aligned=undefined;cascade=[];load();}
       else if(previous.search!==options.search)syncRows();

@@ -59,8 +59,8 @@ test('native custom option content is text-safe and preserves accessible labels'
  await row.click();await expect(combo.locator('img')).toHaveCount(0);
  expect(await page.evaluate(()=>window.binding.controller.getSnapshot().selected)).toEqual([3]);
 });
-test('alternative mode uses selected-row alignment without covering viewport edges',async({page})=>{
- await page.evaluate(()=>window.binding.update({variant:'alternative',modelValue:3,alignItemWithTrigger:true}));
+test('typeahead mode uses selected-row alignment without covering viewport edges',async({page})=>{
+ await page.evaluate(()=>window.binding.update({variant:'typeahead',modelValue:3,alignItemWithTrigger:true}));
  const combo=page.getByRole('combobox',{name:'Choice',exact:true});await combo.click();
  const row=page.getByRole('option',{name:'Three',exact:true});await expect(row).toBeVisible();
  const a=await combo.boundingBox(),b=await row.boundingBox();
@@ -155,14 +155,14 @@ test('native location prefixes remain visible when the selection is cleared',asy
   await expect(zone.locator('.palm-ui-selectbox-prefix svg')).toBeVisible()
   await expect(zone).toContainText('Select time zone')
 })
-test('native custom prefix stays decorative and is removed when switched to alternative',async({page})=>{
+test('native custom prefix stays decorative and is removed when switched to typeahead',async({page})=>{
   const combo=page.getByRole('combobox',{name:'Choice',exact:true})
   await page.evaluate(()=>window.binding.update({renderPrefix:()=>'<img onerror=alert(1)>',modelValue:null}))
   const prefix=combo.locator('.palm-ui-selectbox-prefix')
   await expect(prefix).toHaveText('<img onerror=alert(1)>')
   await expect(prefix).toHaveAttribute('aria-hidden','true')
   await expect(prefix.locator('img')).toHaveCount(0)
-  await page.evaluate(()=>window.binding.update({variant:'alternative'}))
+  await page.evaluate(()=>window.binding.update({variant:'typeahead'}))
   await expect(prefix).toBeHidden()
   await page.evaluate(()=>window.binding.update({variant:'default',renderPrefix:undefined}))
   await expect(prefix).toBeHidden()
@@ -203,17 +203,18 @@ test('explicit nullable single select offers a real empty option without a fake 
  await combo.click();await expect(empty).toHaveCount(0);
 });
 
-test('alternative select exposes common presentation hooks and measures its popup on each open',async({page})=>{
- await page.evaluate(()=>window.binding.update({variant:'alternative',modelValue:3,alignItemWithTrigger:true,nullable:true}));
+test('typeahead select exposes common presentation hooks and measures its popup on each open',async({page})=>{
+ await page.evaluate(()=>window.binding.update({variant:'typeahead',modelValue:3,alignItemWithTrigger:true,nullable:true}));
  const combo=page.getByRole('combobox',{name:'Choice',exact:true});
- await expect(combo).toHaveClass(/palm-ui-alternative-select-trigger/);
- await expect(combo.locator('.palm-ui-selectbox-alternative-chevron svg')).toHaveAttribute('width','16');
- await combo.click();const popup=page.locator('#host .palm-ui-alternative-select-content');
- await expect(popup).toBeVisible();await expect(popup.locator('.palm-ui-alternative-select-viewport')).toBeVisible();
+ await expect(page.locator('#host .palm-ui-selectbox')).toHaveAttribute('data-variant','typeahead');
+ await expect(combo).toHaveClass(/palm-ui-typeahead-select-trigger/);
+ await expect(combo.locator('.palm-ui-selectbox-typeahead-chevron svg')).toHaveAttribute('width','16');
+ await combo.click();const popup=page.locator('#host .palm-ui-typeahead-select-content');
+ await expect(popup).toBeVisible();await expect(popup.locator('.palm-ui-typeahead-select-viewport')).toBeVisible();
  const a=await combo.boundingBox(),b=await popup.boundingBox();expect(b.width).toBeGreaterThanOrEqual(a.width-1);
  await page.keyboard.press('Escape');
  await page.evaluate(()=>window.binding.update({variant:'default'}));
- await expect(combo).not.toHaveClass(/palm-ui-alternative-select-trigger/);
+ await expect(combo).not.toHaveClass(/palm-ui-typeahead-select-trigger/);
  await expect(combo.locator('.chevron-icon svg')).toHaveAttribute('width','18');
 });
 
