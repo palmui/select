@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 
-test('repeated open and destroy release native select viewport and document listeners',async({page})=>{
+test('first and repeated native select teardown release listeners and do not retain DOM wrappers',async({page})=>{
  test.setTimeout(30000);
  await page.goto('/tests/browser/fixture.html');
  await expect(page.locator('body')).toHaveAttribute('data-ready','true');
@@ -27,12 +27,15 @@ test('repeated open and destroy release native select viewport and document list
    host.style.cssText='position:fixed;top:10px;left:10px;width:240px';
    const keep=document.createElement('span');keep.textContent='Caller content';
    host.append(keep);document.body.append(host);
+   const refs=window.__palmSelectAuditRefs??=[];
+   refs.push(new WeakRef(host));
    const options=Array.from({length:1000},(_,i)=>({value:i,label:'Choice '+i}));
    let opened=0;
    try{
      for(let i=0;i<cycles;i++){
        const binding=mountSelect(host,{options,virtual:true,modelValue:500,searchable:false});
        try{
+         for(const child of host.children)if(child!==keep)refs.push(new WeakRef(child));
          binding.show();
          if(binding.controller.getSnapshot().open)opened++;
          await new Promise(done=>requestAnimationFrame(done));
@@ -43,17 +46,52 @@ test('repeated open and destroy release native select viewport and document list
    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
    return opened;
  },cycles);
+ const sample=async()=>{
+   await session.send('HeapProfiler.collectGarbage');
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+   await session.send('HeapProfiler.collectGarbage');
+   return {
+     listeners:await listenerCounts(),
+     dom:await session.send('Memory.getDOMCounters'),
+     heap:await session.send('Runtime.getHeapUsage'),
+     retainedWrappers:await page.evaluate(()=>(window.__palmSelectAuditRefs??[]).reduce((count,ref)=>count+(ref.deref()?.isConnected===false?1:0),0)),
+   };
+ };
  try{
-   // Warm up module initialization before taking the baseline.
+   // Warm only the import, not a component lifecycle: a first-mount leak
+   // must not be hidden in the baseline.
+   await page.evaluate(()=>import('/dist/index.js').then(()=>undefined));
+   const cold=await sample();
+   // Positive control: prove that the CDP listener census detects a real
+   // additional listener instead of silently reporting an empty result.
+   await page.evaluate(()=>{window.__palmAuditListener=()=>{};window.addEventListener('resize',window.__palmAuditListener);});
+   try{
+     const control=await listenerCounts();
+     expect(control['window:resize:false']??0).toBe((cold.listeners['window:resize:false']??0)+1);
+   }finally{
+     await page.evaluate(()=>{window.removeEventListener('resize',window.__palmAuditListener);delete window.__palmAuditListener;});
+   }
+   expect(await listenerCounts()).toEqual(cold.listeners);
    expect(await run(1)).toBe(1);
-   await session.send('HeapProfiler.collectGarbage');
-   const before=await listenerCounts();
-   const initial={dom:await session.send('Memory.getDOMCounters'),heap:await session.send('Runtime.getHeapUsage')};
-   expect(await run(50)).toBe(50);
-   await session.send('HeapProfiler.collectGarbage');
-   const after=await listenerCounts();
-   const final={dom:await session.send('Memory.getDOMCounters'),heap:await session.send('Runtime.getHeapUsage')};
-   expect(after).toEqual(before);
-   console.log('SELECT_LIFECYCLE '+JSON.stringify({cycles:50,options:1000,initial,final,listeners:after}));
- }finally{await session.detach();}
+   const initial=await sample();
+   expect(initial.listeners,'first teardown').toEqual(cold.listeners);
+   const rounds=[];
+   for(let round=0;round<5;round++){
+     expect(await run(10)).toBe(10);
+     const current=await sample();
+     expect.soft(current.listeners,'teardown round '+round).toEqual(cold.listeners);
+     rounds.push(current);
+   }
+   // Text-only options have no external image-document cache. Compare
+   // multiple post-GC samples, not noisy single heap-byte readings.
+   const early=[initial,...rounds.slice(0,2)],late=rounds.slice(-3);
+   for(const key of ['documents','nodes','jsEventListeners']){
+     expect.soft(Math.min(...late.map(row=>row.dom[key])),key+' persistent growth').toBeLessThanOrEqual(Math.max(...early.map(row=>row.dom[key])));
+   }
+   expect.soft(Math.min(...late.map(row=>row.retainedWrappers)),'persistent detached wrapper growth').toBeLessThanOrEqual(Math.max(...early.map(row=>row.retainedWrappers)));
+   console.log('SELECT_LIFECYCLE '+JSON.stringify({cycles:51,options:1000,cold,initial,rounds}));
+ }finally{
+   try{await page.evaluate(()=>{delete window.__palmSelectAuditRefs;});}
+   finally{await session.detach();}
+ }
 });
