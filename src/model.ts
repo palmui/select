@@ -4,6 +4,10 @@ export type ModelValue = SelectValue | SelectValue[] | null;
 export function sameSelectValue(left: SelectValue, right: SelectValue): boolean {
   return left === right || (Number.isNaN(left) && Number.isNaN(right));
 }
+/** Stable render key, including NaN and signed zero, distinct from string values. */
+export function selectValueKey(value: SelectValue): string {
+  return typeof value + ':' + String(value);
+}
 export interface SelectableOption { readonly disabled?: boolean | undefined }
 export function getNestedValue(object: unknown, key: string): unknown {
   if (!key) return undefined;

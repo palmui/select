@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getNestedValue, normalizeSelection, mergeOptions, toggleSelection, toggleAllSelection, findNextEnabledIndex, virtualWindow, indexCascadePaths, createSelectController } from '../dist/index.js';
+import { getNestedValue, sameSelectValue, selectValueKey, normalizeSelection, mergeOptions, toggleSelection, toggleAllSelection, findNextEnabledIndex, virtualWindow, indexCascadePaths, createSelectController } from '../dist/index.js';
 test('nested access follows own fields, never inherited values or arrays',()=>{
  assert.equal(getNestedValue({item:{id:3}},'item.id'),3);
  assert.equal(getNestedValue(Object.create({id:3}),'id'),undefined);
@@ -84,4 +84,13 @@ test('numeric identity is consistent with Map, Set and includes',()=>{
  c.select(-0);c.select('0');
  assert.deepEqual(changes,[[NaN],[],[0],[],['0']]);
  c.destroy();
+});
+
+test('render keys and exported equality agree with numeric selection identity',()=>{
+ assert.equal(sameSelectValue(NaN,NaN),true);
+ assert.equal(sameSelectValue(-0,0),true);
+ assert.equal(sameSelectValue(0,'0'),false);
+ assert.equal(selectValueKey(-0),selectValueKey(0));
+ assert.notEqual(selectValueKey(NaN),selectValueKey('NaN'));
+ assert.notEqual(selectValueKey(0),selectValueKey('0'));
 });
