@@ -335,7 +335,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     // Measure the intrinsic popup width anew on each opening, not the prior anchor's width.
     panel.style.width='';panel.style.maxHeight='';
     if(typeof panel.showPopover==='function'&&!panel.matches(':popover-open'))panel.showPopover();
-    stopViewport=listenToViewport(view!,position,event=>{if(!event.composedPath().includes(panel))position();},position);
+    stopViewport=listenToViewport(view!,position,event=>{if(!event.composedPath().includes(panel))position();},position,[trigger]);
     stopVisibility=observeAnchorVisibility(trigger,()=>close(false));
     if(view!.ResizeObserver){observer=new view!.ResizeObserver(position);observer.observe(trigger);observer.observe(panel);}
     if(options.variant==='typeahead'&&options.alignItemWithTrigger!==false&&virtualEnabled()){

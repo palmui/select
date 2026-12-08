@@ -427,3 +427,23 @@ for (const mode of ['open','closed']) {
   expect(result).toEqual({opened:true,inside:true,activeOption:true,siblingClosed:true,documentClosed:true,focusClosed:true});
  });
 }
+
+test('native select repositions on non-composed shadow scrolling',async({page})=>{
+ const result=await page.evaluate(async()=>{
+  const {mountSelect}=await import('/dist/index.js');
+  const outer=document.createElement('div');outer.style.cssText='position:fixed;top:24px;left:24px;width:280px';document.body.append(outer);
+  const tree=outer.attachShadow({mode:'closed'}),scroll=document.createElement('div'),space=document.createElement('div'),host=document.createElement('div'),style=document.createElement('style');
+  style.textContent='.palm-ui-selectbox-trigger{display:block;width:240px;height:40px}.palm-ui-selectbox-dropdown{position:fixed;margin:0}.dropdown-options{height:60px;overflow:auto}';
+  scroll.style.cssText='height:240px;overflow:auto';space.style.cssText='height:500px;padding-top:100px';space.append(host);scroll.append(space);tree.append(style,scroll);
+  const binding=mountSelect(host,{label:'Scroll select',options:[{value:'a',label:'Alpha'},{value:'b',label:'Beta'}]});
+  const frames=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  try{
+   binding.show();await frames();const panel=host.querySelector('.palm-ui-selectbox-dropdown');
+   const before=Number.parseFloat(panel.style.top);
+   scroll.scrollTop=30;await frames();
+   const after=Number.parseFloat(panel.style.top);
+   return {open:binding.controller.getSnapshot().open,moved:Number.isFinite(before)&&Number.isFinite(after)&&Math.abs(before-after)>10};
+  }finally{binding.destroy();outer.remove();}
+ });
+ expect(result).toEqual({open:true,moved:true});
+});
