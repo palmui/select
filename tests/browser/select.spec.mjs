@@ -447,3 +447,32 @@ test('native select repositions on non-composed shadow scrolling',async({page})=
  });
  expect(result).toEqual({open:true,moved:true});
 });
+
+test('large virtual select navigates with a bounded window without re-rendering the selected value or native field',async({page})=>{
+ const result=await page.evaluate(()=>{
+  const binding=window.binding,host=document.getElementById('host');
+  let optionCalls=0,selectionCalls=0;
+  const options=Array.from({length:10000},(_,i)=>({value:i,label:'Row '+i}));
+  binding.update({options,modelValue:0,nullable:false,searchable:false,virtual:true,
+    renderOption:item=>{optionCalls++;return item.label;},renderSelection:items=>{selectionCalls++;return items.map(item=>item.label).join(', ');}});
+  const trigger=host.querySelector('button[role=combobox]'),native=host.querySelector('select');
+  const list=host.querySelector('[role=listbox]');
+  const start=performance.now();binding.show();const openMs=performance.now()-start;
+  const nativeOption=native.firstElementChild,initialRows=list.querySelectorAll('[data-index]').length;
+  optionCalls=selectionCalls=0;
+  const key=name=>trigger.dispatchEvent(new KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true}));
+  key('End');
+  const endRows=list.querySelectorAll('[data-index]').length,endCalls=optionCalls;
+  const active=trigger.getAttribute('aria-activedescendant');
+  const end=active&&list.querySelector('#'+active)?.getAttribute('aria-label');
+  const stableNative=native.firstElementChild===nativeOption;
+  const selectRenderCalls=selectionCalls;
+  optionCalls=0;key('ArrowUp');const upCalls=optionCalls,up=trigger.getAttribute('aria-activedescendant');
+  const preceding=up&&list.querySelector('#'+up)?.getAttribute('aria-label');
+  key('Enter');const value=binding.controller.getSnapshot().selected[0];
+  return {openMs,initialRows,endRows,endCalls,end,stableNative,selectRenderCalls,upCalls,preceding,value,closedRows:list.children.length};
+ });
+ console.log('SELECT_SCALE '+JSON.stringify(result));
+ expect(result).toMatchObject({end:'Row 9999',stableNative:true,selectRenderCalls:0,preceding:'Row 9998',value:9998,closedRows:0});
+ for(const key of ['initialRows','endRows','endCalls','upCalls'])expect(result[key],key).toBeLessThan(80);
+});

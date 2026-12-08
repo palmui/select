@@ -132,6 +132,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     multiple:initial.multiple,disabled:initial.disabled,toggleSelect:initial.toggleSelect??initial.variant!=='typeahead',nullable:initial.nullable,
     modelValue:initial.modelValue,onChange(value){options.onChange?.(value);root.dispatchEvent(new view!.Event('change',{bubbles:true}));},
   });
+  let previousState=controller.getSnapshot();
   const selected=()=>controller.getSnapshot().selected;
   const model=():ModelValue=>options.multiple?[...selected()]:selected()[0]??null;
   const searching=()=>options.variant!=='typeahead'&&options.searchable!==false&&!options.cascadeOptions;
@@ -208,7 +209,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   }
   const virtualItemHeight=()=>Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):options.variant==='typeahead'?32:44;
   const virtualEnabled=()=>!!options.virtual&&rows.length>20&&!groupedRows;
-  function renderRows(scrollOnly=false){
+  function renderRows(scrollOnly=false,highlightOnly=false){
     if(disposed||!controller.getSnapshot().open)return;
     const useVirtual=virtualEnabled();
     if(scrollOnly&&!useVirtual)return;
@@ -218,7 +219,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(scrollOnly&&renderedWindow&&renderedWindow.startIndex===window.startIndex&&renderedWindow.endIndex===window.endIndex&&renderedWindow.itemHeight===itemHeight&&renderedWindow.empty===empty)return;
     renderedWindow=useVirtual?{startIndex:window.startIndex,endIndex:window.endIndex,itemHeight,empty}:undefined;
     const state=data.getSnapshot(), values=new Set(selected());
-    if(!scrollOnly){
+    if(!scrollOnly&&!highlightOnly){
       list.setAttribute('aria-multiselectable',String(!!options.multiple));
       list.setAttribute('aria-busy',String(state.isLoading||state.isLoadingMore));
     }
@@ -262,7 +263,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     list.replaceChildren(fragment);
     const active=empty&&highlight===-1?id+'-option-empty':highlight>=window.startIndex&&highlight<window.endIndex?id+'-option-'+highlight:null;
     for(const target of [trigger,search]){if(active&&controller.getSnapshot().open)target.setAttribute('aria-activedescendant',active);else target.removeAttribute('aria-activedescendant');}
-    if(scrollOnly)return;
+    if(scrollOnly||highlightOnly)return;
     const labels=messages();
     status.textContent=state.error?labels.error!:state.isLoading||state.isLoadingMore?labels.loading!:rows.length?'':labels.empty!;
     status.hidden=!status.textContent;
@@ -378,9 +379,10 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     controller.select(key);
     if(!controller.getSnapshot().open)trigger.focus({preventScroll:true});
   }
-  function setHighlight(index:number){
-    controller.setHighlightedIndex(index);highlight=controller.getSnapshot().highlightedIndex;index=highlight;
-    if(disposed)return;
+  function setHighlight(index:number){controller.setHighlightedIndex(index);}
+  function revealHighlight(){
+    if(disposed||!controller.getSnapshot().open)return;
+    const index=highlight;
     if(index>=0){
       const itemHeight=virtualItemHeight();
       if(virtualEnabled()){
@@ -388,12 +390,12 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
         if(top<list.scrollTop)list.scrollTop=top;else if(top+itemHeight>list.scrollTop+list.clientHeight)list.scrollTop=Math.max(0,top+itemHeight-list.clientHeight);
         scroll=list.scrollTop;
       }
-      renderRows();
+      renderRows(false,true);
       const node=list.querySelector<HTMLElement>('#'+id+'-option-'+index);
       if(node&&list.contains(node)){const box=node.getBoundingClientRect(),bounds=list.getBoundingClientRect();if(box.top<bounds.top)list.scrollTop-=bounds.top-box.top;else if(box.bottom>bounds.bottom)list.scrollTop+=box.bottom-bounds.bottom;}
     }else{
       if(hasEmptyRow()){list.scrollTop=0;scroll=0;}
-      renderRows();
+      renderRows(false,true);
     }
   }
   function key(event:KeyboardEvent){
@@ -413,8 +415,14 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
       const match=rows.findIndex(row=>!row.disabled&&row.label.toLocaleLowerCase().startsWith(typeahead.toLocaleLowerCase()));if(match>=0){event.preventDefault();setHighlight(match);}}
   }
   function stateChanged(){
-    const snapshot=controller.getSnapshot(),open=snapshot.open;
+    const snapshot=controller.getSnapshot(),open=snapshot.open,previous=previousState;
+    previousState=snapshot;
     highlight=snapshot.highlightedIndex;
+    // Highlight-only changes do not replace the native form control or
+    // recompute the full-list footer. Reveal before rendering the new window.
+    if(open&&lastOpen&&!opening&&previous.open&&previous.options===snapshot.options&&previous.selected===snapshot.selected&&previous.query===snapshot.query){
+      revealHighlight();return;
+    }
     if(open!==lastOpen){
       lastOpen=open;
       if(open){
