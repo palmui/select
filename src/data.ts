@@ -72,8 +72,13 @@ export function createSelectData<T>(valueOf: (item:T)=>SelectValue, onObserverEr
       publish({items:immutable(items),hasMore:next!==null});
     } catch(cause) {
       if(!current())return;
+      let error:Error;
+      try{error=cause instanceof Error?cause:new Error(String(cause));}
+      catch{error=new Error('Select request failed',{cause});}
+      // Error conversion can execute provider code and retire this request.
+      if(!current())return;
       failed={loader,append};
-      publish({error:cause instanceof Error?cause:new Error(String(cause))});
+      publish({error});
     } finally {
       if(current()) { controller=undefined;publish({isLoading:false,isLoadingMore:false}); }
     }
