@@ -80,16 +80,19 @@ export function createSelectData<T>(valueOf: (item:T)=>SelectValue, onObserverEr
   }
   function reset(source:DataSource<T>) {
     if(disposed)return;
+    // Prepare the new source before retiring the old one. Caller-provided
+    // value accessors may throw or synchronously reset/destroy the controller.
+    const previous=revision;
+    const {active:nextActive,loader,items:seed,delay:rawDelay}=source;
+    const items=immutable(mergeOptions([],seed??[],valueOf));
+    const delay=Number.isFinite(rawDelay)&&rawDelay!>0?Math.min(2_147_483_647,rawDelay!):0;
+    if(disposed||previous!==revision)return;
     const version=cancel();
     if(disposed||version!==revision)return;
-    active=source.active;
-    const loader=source.loader;
-    const items=immutable(mergeOptions([],source.items??[],valueOf));
-    if(disposed||version!==revision)return;
+    active=nextActive;
     const loading=active&&!!loader;
     publish({items,isLoading:loading,isLoadingMore:false,error:null,hasMore:false,revision});
     if(!loading||!loader||disposed||version!==revision)return;
-    const delay=Number.isFinite(source.delay)&&source.delay!>0?Math.min(2_147_483_647,source.delay!):0;
     if(delay) timer=setTimeout(()=>{timer=undefined;void request(loader,false,version);},delay);
     else void request(loader,false,version);
   }
