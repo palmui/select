@@ -53,14 +53,23 @@ test('single controller normalizes array models and nullable policy preserves se
 test('select controller suppresses obsolete change after authoritative subscriber updates or disposal',()=>{
  const changes=[];
  const c=createSelectController({modelValue:1,options:[{value:1,label:'One'},{value:2,label:'Two'},{value:3,label:'Three'}],onChange:v=>changes.push(v)});
- c.subscribe(()=>{if(c.getSnapshot().selected[0]===2)c.setValue(3)});
+ const observed=[];
+ const unsubscribe=c.subscribe(()=>{if(c.getSnapshot().selected[0]===2){observed.push(2);c.setValue(3);}});
  c.show();c.select(2);
+ assert.deepEqual(observed,[2]);
  assert.deepEqual(c.getSnapshot().selected,[3]);assert.deepEqual(changes,[]);
+ unsubscribe();
+ c.show();c.select(2);
+ assert.deepEqual(c.getSnapshot().selected,[2]);assert.deepEqual(changes,[2]);
  c.destroy();
  const destroyed=createSelectController({options:[{value:1,label:'One'}],onChange:v=>changes.push(v)});
- destroyed.subscribe(()=>{if(destroyed.getSnapshot().selected.length)destroyed.destroy()});
+ let disposal=0;
+ destroyed.subscribe(()=>{if(destroyed.getSnapshot().selected.length&&disposal===0){disposal++;destroyed.destroy();}});
  destroyed.show();destroyed.select(1);
- assert.deepEqual(changes,[]);assert.equal(destroyed.getSnapshot().open,false);
+ assert.equal(disposal,1);
+ assert.deepEqual(destroyed.getSnapshot().selected,[1]);
+ assert.deepEqual(changes,[2]);assert.equal(destroyed.getSnapshot().open,false);
+ assert.throws(()=>destroyed.subscribe(()=>{}),/destroyed/);
 });
 test('controller destruction prevents synchronous reopen attempts',()=>{
  const c=createSelectController();
@@ -104,9 +113,18 @@ test('virtual window covers partially visible trailing rows with zero overscan',
   for(const fraction of [0,.001,.1,.25,.5,.75,.999,1]) {
    const top=max*fraction;
    const w=virtualWindow(count,height,viewport,top,0);
-   for(let index=0;index<count;index++)if(index*height<top+viewport&&(index+1)*height>top) {
-    assert.ok(index>=w.startIndex&&index<w.endIndex,JSON.stringify({count,height,viewport,top,index,w}));
-   }
+   const context=JSON.stringify({count,height,viewport,top,w});
+   const visible=[];
+   for(let index=0;index<count;index++)if(index*height<top+viewport&&(index+1)*height>top)visible.push(index);
+   assert.ok(visible.length>0,context);
+   assert.equal(w.startIndex,visible[0],context);
+   assert.ok(w.endIndex>visible.at(-1),context);
+   // A conservative trailing row is allowed at floating-point boundaries,
+   // but rendering the entire collection instead of a window must fail.
+   assert.ok(w.endIndex-w.startIndex<=Math.min(count,Math.ceil(viewport/height)+1),context);
+   assert.ok(w.endIndex<=count,context);
+   assert.equal(w.offsetY,w.startIndex*height,context);
+   assert.equal(w.totalHeight,count*height,context);
   }
  }
 });
