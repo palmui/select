@@ -34,13 +34,22 @@ test('first and repeated native select teardown release listeners and do not ret
    try{
      for(let i=0;i<cycles;i++){
        const binding=mountSelect(host,{options,virtual:true,modelValue:500,searchable:false});
+       let trigger,list,listId;
        try{
          for(const child of host.children)if(child!==keep)refs.push(new WeakRef(child));
+         trigger=host.querySelector('button[role="combobox"]');
+         listId=trigger?.getAttribute('aria-controls');
+         list=listId?document.getElementById(listId):null;
+         if(!trigger||!list||list.getAttribute('role')!=='listbox')throw Error('Missing accessible combobox/listbox connection');
+         refs.push(new WeakRef(list));
          binding.show();
-         if(binding.controller.getSnapshot().open)opened++;
          await new Promise(done=>requestAnimationFrame(done));
+         const rect=list.getBoundingClientRect();
+         const option=list.querySelector('[role="option"]');
+         if(!binding.controller.getSnapshot().open||trigger.getAttribute('aria-expanded')!=='true'||!list.isConnected||getComputedStyle(list).visibility!=='visible'||rect.width<=0||rect.height<=0||!option||!option.getClientRects().length)throw Error('Select did not render an open listbox with options');
+         opened++;
        }finally{binding.destroy();binding.destroy();}
-       if(host.children.length!==1||host.firstElementChild!==keep)throw Error('Owned select DOM was not released');
+       if(host.children.length!==1||host.firstElementChild!==keep||trigger?.isConnected||list?.isConnected||(listId&&document.getElementById(listId)))throw Error('Owned select DOM was not released');
      }
    }finally{host.remove();}
    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
