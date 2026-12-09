@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './coverage-fixture.mjs';
 test.beforeEach(async({page})=>{await page.goto('/tests/browser/fixture.html');await expect(page.locator('body')).toHaveAttribute('data-ready','true');});
 test('native combobox skips disabled rows and retains form semantics',async({page})=>{
  const combo=page.getByRole('combobox',{name:'Choice',exact:true});await combo.click();
