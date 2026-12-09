@@ -65,10 +65,13 @@ export function createSelectData<T>(valueOf: (item:T)=>SelectValue, onObserverEr
       try { result = await Promise.race([loader({signal:token.signal}),cancellation]); } finally { stop(); }
       if(result===aborted || !current())return;
       const incoming=result.data??[];
-      if(!Array.isArray(incoming)||(result.next!=null&&typeof result.next!=='function')) throw new TypeError('Invalid select page');
+      if(!current())return;
+      const cursor=result.next??null;
+      if(!current())return;
+      if(!Array.isArray(incoming)||(cursor!==null&&typeof cursor!=='function')) throw new TypeError('Invalid select page');
       const items=mergeOptions(append?store.getSnapshot().items:[],incoming,valueOf);
       if(!current())return;
-      next=result.next??null;
+      next=cursor;
       publish({items:immutable(items),hasMore:next!==null});
     } catch(cause) {
       if(!current())return;
