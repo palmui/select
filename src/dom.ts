@@ -335,6 +335,13 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     panel.hidden=false;panel.style.visibility='hidden';
     // Measure the intrinsic popup width anew on each opening, not the prior anchor's width.
     panel.style.width='';panel.style.maxHeight='';
+    if(virtualEnabled()){
+      // Bound layout before revealing a distant selected option. Otherwise
+      // clientHeight includes the full virtual spacer during startup.
+      const typeaheadMode=options.variant==='typeahead';
+      const geometry=selectPopupGeometry({anchor:trigger.getBoundingClientRect(),viewport:viewportBounds(view!),popupWidth:0,popupHeight:0,fitContent:typeaheadMode,alignSelected:typeaheadMode&&options.alignItemWithTrigger!==false&&!options.cascadeOptions});
+      panel.style.maxHeight=geometry.maxHeight+'px';
+    }
     if(typeof panel.showPopover==='function'&&!panel.matches(':popover-open'))panel.showPopover();
     stopViewport=listenToViewport(view!,position,event=>{if(!event.composedPath().includes(panel))position();},position,[trigger]);
     stopVisibility=observeAnchorVisibility(trigger,()=>close(false));

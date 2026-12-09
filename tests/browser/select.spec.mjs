@@ -476,3 +476,48 @@ test('large virtual select navigates with a bounded window without re-rendering 
  expect(result).toMatchObject({end:'Row 9999',stableNative:true,selectRenderCalls:0,preceding:'Row 9998',value:9998,closedRows:0});
  for(const key of ['initialRows','endRows','endCalls','upCalls'])expect(result[key],key).toBeLessThan(80);
 });
+
+
+// A bounded final DOM alone is insufficient: opening must not temporarily
+// materialize the full list in order to align the selected option.
+const typeaheadScaleCases=[
+ ...[1000,10000].flatMap(count=>[0,Math.floor(count/2),count-1].map(index=>({count,index,nullable:false,width:1000,height:800}))),
+ ...[{width:400,height:500},{width:1000,height:800},{width:1400,height:1000}].map(view=>({count:10000,index:5000,nullable:true,...view})),
+];
+for(const scenario of typeaheadScaleCases){
+ test('virtual typeahead bounds opening work for '+scenario.count+' options, selection '+scenario.index+', viewport '+scenario.width+'x'+scenario.height,async({page})=>{
+  await page.setViewportSize({width:scenario.width,height:scenario.height});
+  const result=await page.evaluate(async({count,index,nullable,height})=>{
+   const {mountSelect}=await import('/dist/index.js');
+   const host=document.createElement('div');
+   host.style.cssText='position:fixed;left:16px;top:'+Math.floor(height*.45)+'px;width:280px';
+   document.body.append(host);
+   const options=Array.from({length:count},(_,value)=>({value,label:'Row '+value}));
+   let calls=0;
+   const binding=mountSelect(host,{variant:'typeahead',virtual:true,nullable,alignItemWithTrigger:true,modelValue:index,
+    options,renderOption:item=>{calls++;return item.label;}});
+   const list=host.querySelector('[role=listbox]');
+   const openings=[];
+   try{
+    for(let i=0;i<2;i++){
+     const before=calls;
+     binding.show();
+     const selected=list.querySelector('[role=option][aria-selected=true]');
+     const rect=selected?.getBoundingClientRect(),bounds=list.getBoundingClientRect();
+     const snapshot={renders:calls-before,rows:list.querySelectorAll('[role=option]').length,
+      label:selected?.textContent??null,visible:Boolean(rect&&rect.top>=bounds.top-1&&rect.bottom<=bounds.bottom+1)};
+     binding.close();
+     openings.push({...snapshot,closedRows:list.querySelectorAll('[role=option]').length});
+    }
+    return {openings,selected:binding.controller.getSnapshot().selected};
+   }finally{binding.destroy();host.remove();}
+  },scenario);
+  expect(result.selected).toEqual([scenario.index]);
+  for(const sample of result.openings){
+   expect(sample).toMatchObject({label:'Row '+scenario.index,visible:true,closedRows:0});
+   expect(sample.rows).toBeLessThan(50);
+   // Public render factories must remain bounded by viewport size, not count.
+   expect(sample.renders).toBeLessThan(200);
+  }
+ });
+}
