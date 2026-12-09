@@ -1,6 +1,6 @@
 import { selectGlyph } from './glyphs.js';
 import { selectPopupGeometry, type SelectPopupAlignment } from './popup-geometry.js';
-import { createCleanupScope, listenFormReset, listenOutsideInteraction, listenToViewport, observeAnchorVisibility, viewportBounds, type Cleanup } from '@palmui/core';
+import { activeElementInTree, canRestoreFocus, createCleanupScope, listenFormReset, listenOutsideInteraction, listenToViewport, observeAnchorVisibility, viewportBounds, type Cleanup } from '@palmui/core';
 import { createSelectController, selectRevision, type SelectController, type SelectionOption } from './controller.js';
 import { createSelectData, type AsyncOptionsFn, type SelectLoadContext } from './data.js';
 import { findNextEnabledIndex, createCascadeIndex, normalizeSelection, sameSelectValue, virtualWindow, type ModelValue, type SelectValue } from './model.js';
@@ -404,19 +404,21 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     for(const target of [trigger,search])target.removeAttribute('aria-activedescendant');
     list.replaceChildren();renderedWindow=undefined;measuredMinimum=0;scroll=0;list.scrollTop=0;
   }
-  function close(restore=true){
+  function close(restore=true,previous=activeElementInTree(root)){
     if(!controller.getSnapshot().open)return;
     controller.close();
-    if(restore&&!disposed)trigger.focus({preventScroll:true});
+    if(restore&&!disposed&&!controller.getSnapshot().open&&canRestoreFocus(root,previous??undefined))trigger.focus({preventScroll:true});
   }
   function show(){
     if(disposed||options.disabled||controller.getSnapshot().open)return;
+    const previous=activeElementInTree(root);
     controller.show();
-    if(controller.getSnapshot().open&&searching())search.focus();
+    if(!disposed&&controller.getSnapshot().open&&searching()&&canRestoreFocus(root,previous??undefined))search.focus();
   }
   function choose(index:number){
+    const previous=activeElementInTree(root);
     if(index===-1&&hasEmptyRow()&&!options.disabled){
-      controller.clear();close();return;
+      controller.clear();close(true,previous);return;
     }
     const row=rows[index];if(!row||row.disabled||options.disabled)return;
     if(options.cascadeOptions&&(row as NativeCascadeOption).children?.length){
@@ -424,7 +426,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     }
     const key=row.value;
     controller.select(key);
-    if(!controller.getSnapshot().open)trigger.focus({preventScroll:true});
+    if(!disposed&&!controller.getSnapshot().open&&canRestoreFocus(root,previous??undefined))trigger.focus({preventScroll:true});
   }
   function setHighlight(index:number){controller.setHighlightedIndex(index);}
   function revealHighlight(){
@@ -492,9 +494,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     scope.add(controller.destroy);scope.add(data.destroy);
     scope.add(controller.subscribe(stateChanged));scope.add(data.subscribe(dataChanged));
     on(trigger,'click',event=>{if(!event.defaultPrevented)controller.getSnapshot().open?close():show();});
-    on(clear,'click',event=>{if(event.defaultPrevented||clear.hidden||trigger.disabled)return;controller.clear();if(!disposed)trigger.focus({preventScroll:true});});
-    on(all,'click',()=>{controller.selectAll();if(searching())search.focus();else trigger.focus();});
-    on(parentAction,'click',()=>{const parent=cascade.at(-1);if(!parent||parent.disabled||!options.selectAnyLevel)return;controller.setOptions([parent]);controller.select(parent.value);if(!controller.getSnapshot().open)trigger.focus({preventScroll:true});else syncRows();});
+    on(clear,'click',event=>{if(event.defaultPrevented||clear.hidden||trigger.disabled)return;const previous=activeElementInTree(root);controller.clear();if(!disposed&&canRestoreFocus(root,previous??undefined))trigger.focus({preventScroll:true});});
+    on(all,'click',()=>{const previous=activeElementInTree(root);controller.selectAll();if(!disposed&&canRestoreFocus(root,previous??undefined)){if(searching())search.focus();else trigger.focus();}});
+    on(parentAction,'click',()=>{const parent=cascade.at(-1);if(!parent||parent.disabled||!options.selectAnyLevel)return;const previous=activeElementInTree(root);controller.setOptions([parent]);controller.select(parent.value);if(disposed)return;if(!controller.getSnapshot().open){if(canRestoreFocus(root,previous??undefined))trigger.focus({preventScroll:true});}else syncRows();});
     on(root,'keydown',key);
     on(search,'input',()=>{query=search.value;scroll=0;list.scrollTop=0;controller.search(query);load();});
     on(list,'pointerdown',event=>event.preventDefault());
