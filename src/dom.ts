@@ -360,8 +360,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
         selectedMetrics={contentCenter:row.top-menu.top+list.scrollTop+row.height/2,contentHeight:panel.offsetHeight-list.clientHeight+list.scrollHeight};
       }
     }
-    const geometry=selectPopupGeometry({anchor:rect,viewport:v,popupWidth:panel.getBoundingClientRect().width,popupHeight:panel.offsetHeight,fitContent:options.variant==='typeahead',alignSelected,selected:selectedMetrics,previousAlignment:aligned});
-    aligned=geometry.alignment;
+    const geometry=selectPopupGeometry({anchor:rect,viewport:v,popupWidth:panel.getBoundingClientRect().width,popupHeight:alignSelected&&aligned?panel.offsetHeight-list.clientHeight+list.scrollHeight:panel.offsetHeight,fitContent:options.variant==='typeahead',alignSelected,selected:selectedMetrics,previousAlignment:aligned});
+    // Keep the opening alignment intent when temporary viewport constraints change.
+    aligned=alignSelected?(aligned??geometry.alignment):undefined;
     panel.style.width=geometry.width+'px';panel.style.maxHeight=geometry.maxHeight+'px';
     panel.style.left=geometry.left+'px';panel.style.top=geometry.top+'px';panel.style.transform=geometry.transform??'';
     panel.dataset.placement=geometry.placement;panel.style.visibility='visible';
