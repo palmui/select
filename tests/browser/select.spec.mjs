@@ -485,7 +485,7 @@ const typeaheadScaleCases=[
  ...[{width:400,height:500},{width:1000,height:800},{width:1400,height:1000}].map(view=>({count:10000,index:5000,nullable:true,...view})),
 ];
 for(const scenario of typeaheadScaleCases){
- test('virtual typeahead bounds opening work for '+scenario.count+' options, selection '+scenario.index+', viewport '+scenario.width+'x'+scenario.height,async({page})=>{
+ test('virtual typeahead bounds opening work for '+scenario.count+' options, selection '+scenario.index+', viewport '+scenario.width+'x'+scenario.height+', '+(scenario.nullable?'nullable':'required selection'),async({page})=>{
   await page.setViewportSize({width:scenario.width,height:scenario.height});
   const result=await page.evaluate(async({count,index,nullable,height})=>{
    const {mountSelect}=await import('/dist/index.js');
