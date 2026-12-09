@@ -31,7 +31,7 @@ const select = mountSelect(document.querySelector<HTMLElement>('#country')!, {
 
 `createSelectData(valueOf)` owns request invalidation, debounce, pagination, duplicate IDs and retry. `reset({active,items,loader,delay})` cancels the previous query, including in-flight requests whose providers ignore AbortSignal. Consumers read stable immutable snapshots and subscribe. `loadMore` never overlaps a request; `retry` repeats the failed cursor. An empty page may still have a continuation.
 
-`createSelectController` owns single/multiple selection. Other exports provide nested lookup, selection normalization/toggle-all, disabled-option traversal, virtual window geometry and cascade path indexing. A headless consumer owns its rendering and focus.
+`createSelectController` owns single/multiple selection. Other exports provide nested lookup, selection normalization/toggle-all, disabled-option traversal, virtual window geometry and cascade path indexing. A headless consumer owns its rendering and focus. Cascade indexing accepts shared subtrees, rejects cycles, preserves first-occurrence key order and resolves each key to its last occurrence. The lazy index visits each distinct node and edge a bounded number of times; materializing a path costs its depth.
 
 ## Native API overview
 

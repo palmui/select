@@ -75,21 +75,46 @@ export interface CascadeNode { value: SelectValue; children?: readonly CascadeNo
 /** Index occurrences by value; keep parent links rather than copies of every path. */
 export function createCascadeIndex<T extends CascadeNode>(roots: readonly T[]) {
   interface Entry { node: T; parent: Entry | undefined }
-  type Frame = { node: T; parent: Entry | undefined; exit: boolean };
+  type Frame = { entry: Entry; exit: boolean };
   const map = new Map<SelectValue,Entry>();
-  const ancestors = new Set<CascadeNode>();
+  const marks = new Map<T,'active'|'done'>();
   const stack: Frame[] = [];
-  for(let i=roots.length-1;i>=0;i--)if(roots[i])stack.push({node:roots[i]!,parent:undefined,exit:false});
+  let shared=false;
+  function push(node:T,parent:Entry|undefined){stack.push({entry:{node,parent},exit:false});}
+  // The first pass preserves the insertion order of first value occurrences,
+  // validates cycles, and also resolves every path for an ordinary tree.
+  for(let i=roots.length-1;i>=0;i--)if(roots[i])push(roots[i]!,undefined);
   while(stack.length){
-    const {node,parent,exit}=stack.pop()!;
-    if(exit){ancestors.delete(node);continue;}
-    if(ancestors.has(node))throw new TypeError('Cyclic select cascade');
-    ancestors.add(node);
-    const entry:Entry={node,parent};
+    const {entry,exit}=stack.pop()!,{node}=entry;
+    if(exit){marks.set(node,'done');continue;}
+    const mark=marks.get(node);
+    if(mark==='active')throw new TypeError('Cyclic select cascade');
+    if(mark==='done'){shared=true;continue;}
+    marks.set(node,'active');
     map.set(node.value,entry);
-    stack.push({node,parent,exit:true});
+    stack.push({entry,exit:true});
     const children=node.children as readonly T[]|undefined;
-    if(children)for(let i=children.length-1;i>=0;i--)if(children[i])stack.push({node:children[i]!,parent:entry,exit:false});
+    if(children)for(let i=children.length-1;i>=0;i--)if(children[i])push(children[i]!,entry);
+  }
+  if(shared){
+    // Reverse occurrence order is reverse-root, reverse-child postorder.
+    // A shared subtree's first visit in this order contains its last occurrences.
+    // Visit it only once and update existing keys without changing their order.
+    marks.clear();
+    const resolved=new Set<SelectValue>();
+    for(const root of roots)if(root)push(root,undefined);
+    while(stack.length){
+      const {entry,exit}=stack.pop()!,{node}=entry;
+      if(exit){
+        if(!resolved.has(node.value)){resolved.add(node.value);map.set(node.value,entry);}
+        continue;
+      }
+      if(marks.has(node))continue;
+      marks.set(node,'done');
+      stack.push({entry,exit:true});
+      const children=node.children as readonly T[]|undefined;
+      if(children)for(const child of children)if(child)push(child,entry);
+    }
   }
   function getPath(value:SelectValue):T[]|undefined {
     let entry=map.get(value);
