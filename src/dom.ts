@@ -230,14 +230,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     const lineHeight=pixels(style.lineHeight)||pixels(style.fontSize)*1.5;
     const previous=renderedWindow?.itemHeight??virtualItemHeight();
     measuredMinimum=Math.ceil(lineHeight+pixels(style.paddingTop)+pixels(style.paddingBottom)+pixels(style.borderTopWidth)+pixels(style.borderBottomWidth));
-    const height=virtualItemHeight();
-    if(height===previous)return;
-    // Preserve the logical scroll position when the uniform row grid changes.
-    const padding=pixels(view!.getComputedStyle(list).paddingTop);
-    const offset=list.scrollTop-padding;
-    const target=offset>0?padding+offset/previous*height:list.scrollTop;
-    scroll=target;renderRows(true);
-    list.scrollTop=target;scroll=list.scrollTop;renderRows(true);
+    if(virtualItemHeight()!==previous)renderRows(true);
   }
   function renderRows(scrollOnly=false,highlightOnly=false){
     if(disposed||!controller.getSnapshot().open)return;
@@ -248,6 +241,14 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     const itemHeight=virtualItemHeight();
     const empty=hasEmptyRow(),emptyHeight=empty&&useVirtual?itemHeight:0;
     const paddingTop=useVirtual?(Number.parseFloat(view!.getComputedStyle(list).paddingTop)||0):0;
+    // Preserve the logical scroll anchor before replacing a changed grid,
+    // whether its height came from a configuration update or measurement.
+    let anchorTop:number|undefined;
+    if(useVirtual&&renderedWindow&&renderedWindow.empty===empty&&renderedWindow.itemHeight!==itemHeight){
+      const top=list.scrollTop,offset=top-paddingTop;
+      anchorTop=offset>0?paddingTop+offset/renderedWindow.itemHeight*itemHeight:top;
+      scroll=anchorTop;
+    }
     const window=useVirtual?virtualWindow(rows.length,itemHeight,list.clientHeight||260,Math.max(0,scroll-paddingTop-emptyHeight)):{startIndex:0,endIndex:rows.length,offsetY:0,totalHeight:0};
     if(scrollOnly&&renderedWindow&&renderedWindow.startIndex===window.startIndex&&renderedWindow.endIndex===window.endIndex&&renderedWindow.itemHeight===itemHeight&&renderedWindow.empty===empty)return;
     renderedWindow=useVirtual?{startIndex:window.startIndex,endIndex:window.endIndex,itemHeight,empty}:undefined;
@@ -294,6 +295,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     }
     if(useVirtual)fragment.append(spacer((rows.length-window.endIndex)*itemHeight));
     list.replaceChildren(fragment);
+    if(anchorTop!==undefined){list.scrollTop=anchorTop;scroll=list.scrollTop;}
     observeVirtualRow();
     const active=empty&&highlight===-1?id+'-option-empty':highlight>=window.startIndex&&highlight<window.endIndex?id+'-option-'+highlight:null;
     for(const target of [trigger,search]){if(active&&controller.getSnapshot().open)target.setAttribute('aria-activedescendant',active);else target.removeAttribute('aria-activedescendant');}

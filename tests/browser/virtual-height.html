@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-palm-theme="midnight">
+<meta charset="utf-8">
+<title>Native virtual select reactive row height</title>
+<style>
+#native-height-audit { width:280px; padding:12px; }
+#native-height-audit .dropdown-options {
+  box-sizing:border-box; height:243px; max-height:243px; flex:none;
+  padding-top:var(--audit-top); padding-bottom:var(--audit-bottom);
+}
+#native-height-audit .palm-ui-selectbox-option {
+  font-size:var(--audit-font); line-height:1.5; padding-block:4px; border-block-width:0;
+}
+</style>
+<body><main id="native-height-audit"></main><script type="module">
+import '@palmui/tokens/palm.css'
+import '../../styles/index.css'
+import {mountSelect} from '../../dist/index.js'
+const params=new URLSearchParams(location.search)
+const nullable=params.get('nullable')==='true'
+const variant=params.get('variant')==='default'?'default':'typeahead'
+const host=document.getElementById('native-height-audit')
+host.style.setProperty('--audit-top',Number(params.get('top'))+'px')
+host.style.setProperty('--audit-bottom',Number(params.get('bottom'))+'px')
+host.style.setProperty('--audit-font','14px')
+const options=Array.from({length:10000},(_,value)=>({value,label:'Row '+value}))
+const changes=[]
+const binding=mountSelect(host,{
+  label:'Virtual height',placeholder:'No selection',options,variant,searchable:false,
+  virtual:true,itemHeight:32,nullable,alignItemWithTrigger:false,
+  modelValue:nullable?null:0,onChange:value=>changes.push(value),
+})
+window.heightAudit={
+  change:(itemHeight,font)=>{
+    host.style.setProperty('--audit-font',font+'px')
+    binding.update({itemHeight})
+  },
+  selection:()=>binding.controller.getSnapshot().selected,
+  changes,
+  destroy:()=>binding.destroy(),
+}
+document.body.dataset.ready='true'
+</script></body></html>
