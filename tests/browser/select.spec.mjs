@@ -3,10 +3,19 @@ test.beforeEach(async({page})=>{await page.goto('/tests/browser/fixture.html');a
 test('native combobox skips disabled rows and retains form semantics',async({page})=>{
  const combo=page.getByRole('combobox',{name:'Choice',exact:true});await combo.click();
  const search=page.getByRole('combobox',{name:'Поиск',exact:true});await expect(search).toBeFocused();
- await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+ const disabled=page.getByRole('option',{name:'Disabled',exact:true});
+ await expect(disabled).toHaveAttribute('aria-disabled','true');
+ await disabled.evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true})));
+ expect(await page.evaluate(()=>({selected:window.binding.controller.getSnapshot().selected,open:window.binding.controller.getSnapshot().open}))).toEqual({selected:[1],open:true});
+ await page.keyboard.press('ArrowDown');
+ await expect(search).toHaveAttribute('aria-activedescendant',await page.getByRole('option',{name:'One',exact:true}).getAttribute('id'));
+ await page.keyboard.press('ArrowDown');
+ await expect(search).toHaveAttribute('aria-activedescendant',await page.getByRole('option',{name:'Three',exact:true}).getAttribute('id'));
+ await page.keyboard.press('Enter');
  await expect(combo).toContainText('Three');
  expect(await page.evaluate(()=>new FormData(document.querySelector('#form')).get('choice'))).toBe('3');
  await page.getByRole('button',{name:'Reset'}).click();await expect(combo).toContainText('One');
+ expect(await page.evaluate(()=>({selected:window.binding.controller.getSnapshot().selected,form:new FormData(document.getElementById('form')).get('choice')}))).toEqual({selected:[1],form:'1'});
  await combo.click();await search.fill('Disabled');await expect(page.getByRole('option',{name:'Disabled'})).toHaveAttribute('aria-disabled','true');
  await page.keyboard.press('Escape');await expect(combo).toBeFocused();
 });
@@ -63,8 +72,20 @@ test('typeahead mode uses selected-row alignment without covering viewport edges
  await page.evaluate(()=>window.binding.update({variant:'typeahead',modelValue:3,alignItemWithTrigger:true}));
  const combo=page.getByRole('combobox',{name:'Choice',exact:true});await combo.click();
  const row=page.getByRole('option',{name:'Three',exact:true});await expect(row).toBeVisible();
+ const popup=page.locator('#host .palm-ui-typeahead-select-content');
+ await expect(popup).toBeVisible();
+ await expect(row).toHaveAttribute('aria-selected','true');
  const a=await combo.boundingBox(),b=await row.boundingBox();
  expect(Math.abs(a.y+a.height/2-b.y-b.height/2)).toBeLessThan(3);
+ const geometry=await popup.evaluate(el=>{
+  const p=el.getBoundingClientRect(),v=window.visualViewport;
+  const x=v?.offsetLeft??0,y=v?.offsetTop??0,w=v?.width??innerWidth,h=v?.height??innerHeight;
+  const margin=12,epsilon=1;
+  return {visible:el.matches(':popover-open')&&p.width>0&&p.height>0,
+   inside:p.left>=x+margin-epsilon&&p.top>=y+margin-epsilon&&p.right<=x+w-margin+epsilon&&p.bottom<=y+h-margin+epsilon};
+ });
+ expect(geometry).toEqual({visible:true,inside:true});
+ expect(await page.evaluate(()=>({selected:window.binding.controller.getSnapshot().selected,value:new FormData(document.getElementById('form')).get('choice')}))).toEqual({selected:[3],value:'3'});
  await page.keyboard.press('Escape');await expect(combo).toBeFocused();
 });
 
@@ -111,8 +132,19 @@ test('native explicit field sizes match shared height tokens and clear precedes 
  await page.evaluate(()=>{document.documentElement.dataset.palmDensity='compact';window.binding.update({size:'md',clearable:true,nullable:true});});
  const root=page.locator('#host .palm-ui-selectbox');
  await expect(root).toHaveClass(/palm-ui-field-size--md/);
- const measures=await combo.evaluate(el=>({height:el.getBoundingClientRect().height,minimum:parseFloat(getComputedStyle(el).minHeight),explicit:getComputedStyle(el).getPropertyValue('--palm-field-height-md').trim()}));
- expect(measures.height).toBeGreaterThanOrEqual(measures.minimum);
+ const measure=token=>combo.evaluate((el,token)=>{
+  const probe=document.createElement('span');
+  probe.style.cssText='position:absolute;visibility:hidden;display:block;padding:0;border:0;height:var('+token+');width:1px';
+  el.parentElement.append(probe);
+  try{return {height:el.getBoundingClientRect().height,minimum:parseFloat(getComputedStyle(el).minHeight),expected:probe.getBoundingClientRect().height};}
+  finally{probe.remove();}
+ },token);
+ const check=sample=>{
+  expect(sample.expected).toBeGreaterThan(0);
+  expect(sample.minimum).toBeCloseTo(sample.expected,2);
+  expect(sample.height).toBeGreaterThanOrEqual(sample.expected-.02);
+ };
+ const medium=await measure('--palm-field-height-md');check(medium);
  const icon=combo.locator('.chevron-icon svg'),clear=page.getByRole('button',{name:'Очистить выбор'});
  await expect(icon).toBeVisible();await expect(clear.locator('svg')).toBeVisible();
  const a=await clear.boundingBox(),b=await icon.boundingBox();
@@ -120,8 +152,15 @@ test('native explicit field sizes match shared height tokens and clear precedes 
  await page.evaluate(()=>window.binding.update({size:'sm'}));
  await expect(root).toHaveClass(/palm-ui-field-size--sm/);
  await expect(root).not.toHaveClass(/palm-ui-field-size--md/);
+ const small=await measure('--palm-field-height-sm');check(small);
+ expect(small.minimum).toBeLessThan(medium.minimum);
+ await page.evaluate(()=>window.binding.update({size:'lg'}));
+ await expect(root).toHaveClass(/palm-ui-field-size--lg/);
+ const large=await measure('--palm-field-height-lg');check(large);
+ expect(large.minimum).toBeGreaterThan(medium.minimum);
  await page.evaluate(()=>window.binding.update({size:undefined}));
  await expect(root).not.toHaveClass(/palm-ui-field-size--/);
+ check(await measure('--palm-control-height'));
  await combo.click();await expect(page.locator('#host .dropdown-search .search-icon')).toBeVisible();
 });
 
@@ -267,13 +306,14 @@ test('live timezone clock does not schedule another timer after disposal inside 
    try{
      binding.show();
      const before=pending.size;
-     const stop=binding.controller.subscribe(()=>binding.destroy());
+     let entered=0;
+     const stop=binding.controller.subscribe(()=>{entered++;binding.destroy()});
      const [id,run]=[...pending][0];pending.delete(id);run();
      stop();
-     return {before,after:pending.size,removed:host.childElementCount===0};
+     return {before,after:pending.size,removed:host.childElementCount===0,entered:entered>0};
    }finally{binding.destroy();host.remove();window.setTimeout=realSet;window.clearTimeout=realClear;Date.now=realNow;}
  });
- expect(result).toEqual({before:1,after:0,removed:true});
+ expect(result).toEqual({before:1,after:0,removed:true,entered:true});
 });
 
 test('native virtual select skips unchanged scroll windows and grouped lists retain their rows',async({page})=>{
@@ -289,7 +329,7 @@ test('native virtual select skips unchanged scroll windows and grouped lists ret
    const first=list.querySelector('[data-index="0"]');
    const before=calls;
    list.dispatchEvent(new Event('scroll'));
-   const unchanged=calls===before&&list.querySelector('[data-index="0"]')===first;
+   const unchanged=!!first&&first.isConnected&&before>0&&calls===before&&list.querySelector('[data-index="0"]')===first;
    list.scrollTop=1200;
    list.dispatchEvent(new Event('scroll'));
    const advanced=calls>before&&list.querySelector('[data-index="0"]')===null;
@@ -298,7 +338,7 @@ test('native virtual select skips unchanged scroll windows and grouped lists ret
    binding.show();
    const grouped=list.querySelector('[data-index="0"]'),count=calls;
    list.scrollTop=80;list.dispatchEvent(new Event('scroll'));
-   return {unchanged,advanced,grouped:calls===count&&list.querySelector('[data-index="0"]')===grouped};
+   return {unchanged,advanced,grouped:!!grouped&&grouped.isConnected&&calls===count&&list.querySelector('[data-index="0"]')===grouped};
  });
  expect(result).toEqual({unchanged:true,advanced:true,grouped:true});
 });
@@ -309,8 +349,11 @@ test('closed native popups release option nodes, clear active descendants and re
  const search=page.locator('#host .search-input');
  await combo.click();
  await page.keyboard.press('ArrowDown');
- await expect(combo).toHaveAttribute('aria-activedescendant',/option-/);
- await expect(search).toHaveAttribute('aria-activedescendant',/option-/);
+ const active=list.getByRole('option',{name:'One',exact:true});
+ const activeId=await active.getAttribute('id');expect(activeId).toBeTruthy();
+ await expect(combo).toHaveAttribute('aria-activedescendant',activeId);
+ await expect(search).toHaveAttribute('aria-activedescendant',activeId);
+ const old=await active.elementHandle();
  await search.evaluate(el=>{
    const event=new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true});
    Object.defineProperty(event,'keyCode',{value:229});
@@ -323,8 +366,11 @@ test('closed native popups release option nodes, clear active descendants and re
  await expect(combo).not.toHaveAttribute('aria-activedescendant');
  await expect(search).not.toHaveAttribute('aria-activedescendant');
  await expect(list.locator('[role="option"]')).toHaveCount(0);
+ expect(await old.evaluate(el=>el.isConnected)).toBe(false);
  await combo.click();
  await expect(list.getByRole('option')).toHaveCount(3);
+ expect(await active.evaluate((el,initial)=>el!==initial,old)).toBe(true);
+ await old.dispose();
  await page.keyboard.press('ArrowDown');
  await page.keyboard.press('ArrowDown');
  await page.keyboard.press('Enter');
@@ -439,13 +485,15 @@ test('native select repositions on non-composed shadow scrolling',async({page})=
   const frames=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   try{
    binding.show();await frames();const panel=host.querySelector('.palm-ui-selectbox-dropdown');
-   const before=Number.parseFloat(panel.style.top);
+   const anchor=host.querySelector('.palm-ui-selectbox-trigger'),before=panel.getBoundingClientRect(),anchorBefore=anchor.getBoundingClientRect();
    scroll.scrollTop=30;await frames();
-   const after=Number.parseFloat(panel.style.top);
-   return {open:binding.controller.getSnapshot().open,moved:Number.isFinite(before)&&Number.isFinite(after)&&Math.abs(before-after)>10};
+   const after=panel.getBoundingClientRect(),anchorAfter=anchor.getBoundingClientRect();
+   return {open:binding.controller.getSnapshot().open,visible:panel.matches(':popover-open')&&after.width>0&&after.height>0,
+    scroll:scroll.scrollTop,anchorDelta:anchorAfter.top-anchorBefore.top,panelDelta:after.top-before.top};
   }finally{binding.destroy();outer.remove();}
  });
- expect(result).toEqual({open:true,moved:true});
+ expect(result).toMatchObject({open:true,visible:true,scroll:30});
+ expect(result.anchorDelta).toBeCloseTo(-30,2);expect(result.panelDelta).toBeCloseTo(-30,2);
 });
 
 test('large virtual select navigates with a bounded window without re-rendering the selected value or native field',async({page})=>{
@@ -465,15 +513,17 @@ test('large virtual select navigates with a bounded window without re-rendering 
   const endRows=list.querySelectorAll('[data-index]').length,endCalls=optionCalls;
   const active=trigger.getAttribute('aria-activedescendant');
   const end=active&&list.querySelector('#'+active)?.getAttribute('aria-label');
-  const stableNative=native.firstElementChild===nativeOption;
+  const stableNative=nativeOption!==null&&host.querySelector('select')===native&&native.firstElementChild===nativeOption&&nativeOption.isConnected;
   const selectRenderCalls=selectionCalls;
   optionCalls=0;key('ArrowUp');const upCalls=optionCalls,up=trigger.getAttribute('aria-activedescendant');
   const preceding=up&&list.querySelector('#'+up)?.getAttribute('aria-label');
   key('Enter');const value=binding.controller.getSnapshot().selected[0];
-  return {openMs,initialRows,endRows,endCalls,end,stableNative,selectRenderCalls,upCalls,preceding,value,closedRows:list.children.length};
+  const formValue=new FormData(document.getElementById('form')).get('choice');
+  return {openMs,initialRows,endRows,endCalls,end,stableNative,selectRenderCalls,upCalls,preceding,value,formValue,closedRows:list.children.length};
  });
  console.log('SELECT_SCALE '+JSON.stringify(result));
- expect(result).toMatchObject({end:'Row 9999',stableNative:true,selectRenderCalls:0,preceding:'Row 9998',value:9998,closedRows:0});
+ expect(result).toMatchObject({end:'Row 9999',stableNative:true,selectRenderCalls:0,preceding:'Row 9998',value:9998,formValue:'9998',closedRows:0});
+ for(const key of ['initialRows','endRows','endCalls'])expect(result[key],key).toBeGreaterThan(0);
  for(const key of ['initialRows','endRows','endCalls','upCalls'])expect(result[key],key).toBeLessThan(80);
 });
 
