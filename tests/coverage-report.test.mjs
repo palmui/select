@@ -46,3 +46,11 @@ test('browser coverage rejects missing modules, different revisions and empty re
     await assert.rejects(() => summarizeBrowserCoverage([[entry(1, 0)]], dist, output), /Unobserved compiled modules: unobserved.js/);
   });
 });
+
+test('coverage reports reject empty captures, including mixed valid and empty captures', async () => {
+  await withModule(async (dist, output) => {
+    for (const captures of [[[]], [[entry(1, 0)], []]]) {
+      await assert.rejects(() => summarizeBrowserCoverage(captures, dist, output), /Empty browser coverage capture/);
+    }
+  });
+});
