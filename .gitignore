@@ -2,3 +2,6 @@ dist/
 node_modules/
 .dependencies/
 *.tgz
+coverage/
+test-results/
+playwright-report/
