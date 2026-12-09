@@ -247,7 +247,8 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(scrollOnly&&!useVirtual)return;
     const itemHeight=virtualItemHeight();
     const empty=hasEmptyRow(),emptyHeight=empty&&useVirtual?itemHeight:0;
-    const window=useVirtual?virtualWindow(rows.length,itemHeight,list.clientHeight||260,Math.max(0,scroll-emptyHeight)):{startIndex:0,endIndex:rows.length,offsetY:0,totalHeight:0};
+    const paddingTop=useVirtual?(Number.parseFloat(view!.getComputedStyle(list).paddingTop)||0):0;
+    const window=useVirtual?virtualWindow(rows.length,itemHeight,list.clientHeight||260,Math.max(0,scroll-paddingTop-emptyHeight)):{startIndex:0,endIndex:rows.length,offsetY:0,totalHeight:0};
     if(scrollOnly&&renderedWindow&&renderedWindow.startIndex===window.startIndex&&renderedWindow.endIndex===window.endIndex&&renderedWindow.itemHeight===itemHeight&&renderedWindow.empty===empty)return;
     renderedWindow=useVirtual?{startIndex:window.startIndex,endIndex:window.endIndex,itemHeight,empty}:undefined;
     const state=data.getSnapshot(), values=new Set(selected());
