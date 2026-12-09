@@ -521,3 +521,46 @@ for(const scenario of typeaheadScaleCases){
   }
  });
 }
+
+for(const variant of ['default','typeahead']){
+ for(const [initialFont,font,customHeight] of [[14,14,undefined],[32,32,undefined],[14,32,undefined],[32,14,undefined],[14,32,72]]){
+  test('virtual '+variant+' contains text and preserves its scroll anchor at '+initialFont+'→'+font+'px, requested height '+(customHeight??'default'),async({page})=>{
+   const errors=[];page.on('pageerror',error=>errors.push(error.message));
+   const result=await page.evaluate(async({variant,initialFont,font,customHeight})=>{
+    const {mountSelect}=await import('/dist/index.js');
+    const host=document.createElement('div'),style=document.createElement('style');
+    host.id='select-font-audit';host.style.cssText='position:fixed;left:16px;top:200px;width:280px';
+    document.head.append(style);document.body.append(host);
+    const setFont=size=>style.textContent='#select-font-audit .palm-ui-selectbox-option{font-size:'+size+'px;line-height:1.5;padding-block:4px;border-block-width:0}';
+    setFont(initialFont);
+    const binding=mountSelect(host,{variant,virtual:true,nullable:false,options:Array.from({length:1000},(_,value)=>({value,label:'Row '+value})),modelValue:0,itemHeight:customHeight});
+    const list=host.querySelector('[role=listbox]'),trigger=host.querySelector('[role=combobox]');
+    list.style.padding='4px';
+    const frames=async(count=8)=>{for(let i=0;i<count;i++)await new Promise(resolve=>requestAnimationFrame(resolve));};
+    const sample=()=>{
+     const rows=[...list.querySelectorAll('[data-index]')],bounds=list.getBoundingClientRect();
+     const row=rows[0],label=row.querySelector('.option-label'),box=row.getBoundingClientRect(),content=label.getBoundingClientRect();
+     return {height:box.height,contained:content.top>=box.top+3.9&&content.bottom<=box.bottom-3.9,
+      first:rows.find(node=>node.getBoundingClientRect().bottom>bounds.top+1)?.dataset.index,rows:rows.length};
+    };
+    try{
+     binding.show();await frames();list.scrollTop=3200;await frames();
+     const before=sample();setFont(font);await frames(12);const after=sample();
+     trigger.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}));await frames();
+     const active=trigger.getAttribute('aria-activedescendant'),node=active&&list.querySelector('#'+active);
+     const rect=node?.getBoundingClientRect(),bounds=list.getBoundingClientRect();
+     const end={label:node?.textContent,visible:Boolean(rect&&rect.top>=bounds.top-1&&rect.bottom<=bounds.bottom+1)};
+     binding.close();
+     return {before,after,end,remaining:list.querySelectorAll('[role=option]').length};
+    }finally{binding.destroy();style.remove();host.remove();}
+   },{variant,initialFont,font,customHeight});
+   const standard=variant==='typeahead'?32:44;
+   const expectedHeight=size=>Math.max(customHeight??standard,Math.ceil(size*1.5+8));
+   expect(result.before).toMatchObject({height:expectedHeight(initialFont),contained:true});
+   expect(result.after).toMatchObject({height:expectedHeight(font),contained:true,first:result.before.first});
+   expect(result.before.rows).toBeLessThan(50);expect(result.after.rows).toBeLessThan(50);
+   expect(result.end).toEqual({label:'Row 999',visible:true});expect(result.remaining).toBe(0);
+   expect(errors).toEqual([]);
+  });
+ }
+}

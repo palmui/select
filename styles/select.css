@@ -73,6 +73,8 @@
 }
 .palm-ui-selectbox .search-input::placeholder { color: var(--palm-select-muted); }
 .palm-ui-selectbox .dropdown-options { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; min-block-size: 0; flex: 1; margin: 0; padding: var(--palm-space-1); list-style: none; }
+/* The virtual renderer owns the scroll anchor when its row grid changes. */
+.palm-ui-selectbox .dropdown-options.is-virtual { overflow-anchor: none; }
 .palm-ui-selectbox-option { display: flex; align-items: center; gap: var(--palm-space-2); min-inline-size: 0; box-sizing: border-box; min-block-size: var(--palm-space-8); padding: var(--palm-space-1) var(--palm-space-2); border-radius: var(--palm-radius-xs); font-size: var(--palm-font-size-sm); color: var(--palm-select-foreground); cursor: pointer; list-style: none; }
 .palm-ui-selectbox-option:is(:hover, .is-highlighted) { background: var(--palm-select-option-hover); }
 .palm-ui-selectbox-option:focus-visible { outline: none; box-shadow: none; }

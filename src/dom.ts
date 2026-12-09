@@ -97,6 +97,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   let cascadeIndex=createCascadeIndex<NativeCascadeOption>([]);
   let rows:NativeSelectOption[]=[],groupedRows=false;
   let renderedWindow:{startIndex:number;endIndex:number;itemHeight:number;empty:boolean}|undefined;
+  let measuredMinimum=0,measuredRow:HTMLElement|null=null,measuredLabel:HTMLElement|null=null;
   let typeahead='', typeaheadAt=0;
   let aligned:SelectPopupAlignment|undefined;
   const baseline=normalizeSelection(initial.modelValue);
@@ -207,11 +208,42 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(result&&result.ownerDocument===doc&&!result.isConnected&&[1,3,11].includes(result.nodeType)){target.replaceChildren(result);return;}
     target.textContent=fallback;
   }
-  const virtualItemHeight=()=>Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):options.variant==='typeahead'?32:44;
+  const virtualItemHeight=()=>Math.max(measuredMinimum,Number.isFinite(options.itemHeight)&&options.itemHeight!>0?Math.max(32,options.itemHeight!):options.variant==='typeahead'?32:44);
   const virtualEnabled=()=>!!options.virtual&&rows.length>20&&!groupedRows;
+  function observeVirtualRow(){
+    if(!observer)return;
+    const row=virtualEnabled()?list.querySelector<HTMLElement>('[data-index]'):null;
+    if(row===measuredRow)return;
+    if(measuredRow)observer.unobserve(measuredRow);
+    if(measuredLabel)observer.unobserve(measuredLabel);
+    measuredRow=row;measuredLabel=row?.querySelector<HTMLElement>('.option-label')??null;
+    // The row's content box detects padding changes; its label detects
+    // typography changes even when the fixed outer row height is unchanged.
+    if(row)observer.observe(row);
+    if(measuredLabel)observer.observe(measuredLabel);
+  }
+  function measureVirtualHeight(){
+    const row=virtualEnabled()?list.querySelector<HTMLElement>('[data-index]'):null;
+    if(!row){measuredMinimum=0;return;}
+    const style=view!.getComputedStyle(row);
+    const pixels=(value:string)=>Number.parseFloat(value)||0;
+    const lineHeight=pixels(style.lineHeight)||pixels(style.fontSize)*1.5;
+    const previous=renderedWindow?.itemHeight??virtualItemHeight();
+    measuredMinimum=Math.ceil(lineHeight+pixels(style.paddingTop)+pixels(style.paddingBottom)+pixels(style.borderTopWidth)+pixels(style.borderBottomWidth));
+    const height=virtualItemHeight();
+    if(height===previous)return;
+    // Preserve the logical scroll position when the uniform row grid changes.
+    const padding=pixels(view!.getComputedStyle(list).paddingTop);
+    const offset=list.scrollTop-padding;
+    const target=offset>0?padding+offset/previous*height:list.scrollTop;
+    scroll=target;renderRows(true);
+    list.scrollTop=target;scroll=list.scrollTop;renderRows(true);
+  }
   function renderRows(scrollOnly=false,highlightOnly=false){
     if(disposed||!controller.getSnapshot().open)return;
     const useVirtual=virtualEnabled();
+    list.classList.toggle('is-virtual',useVirtual);
+    if(!useVirtual)measuredMinimum=0;
     if(scrollOnly&&!useVirtual)return;
     const itemHeight=virtualItemHeight();
     const empty=hasEmptyRow(),emptyHeight=empty&&useVirtual?itemHeight:0;
@@ -261,6 +293,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     }
     if(useVirtual)fragment.append(spacer((rows.length-window.endIndex)*itemHeight));
     list.replaceChildren(fragment);
+    observeVirtualRow();
     const active=empty&&highlight===-1?id+'-option-empty':highlight>=window.startIndex&&highlight<window.endIndex?id+'-option-'+highlight:null;
     for(const target of [trigger,search]){if(active&&controller.getSnapshot().open)target.setAttribute('aria-activedescendant',active);else target.removeAttribute('aria-activedescendant');}
     if(scrollOnly||highlightOnly)return;
@@ -314,6 +347,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(!controller.getSnapshot().open||disposed)return;
     const rect=trigger.getBoundingClientRect(),v=viewportBounds(view!);
     if(!trigger.isConnected||rect.bottom<=v.top||rect.top>=v.top+v.height||rect.right<=v.left||rect.left>=v.left+v.width){close(false);return;}
+    measureVirtualHeight();
     const alignSelected=options.variant==='typeahead'&&options.alignItemWithTrigger!==false&&!options.cascadeOptions;
     let selectedMetrics:{contentCenter:number;contentHeight:number}|undefined;
     if(alignSelected&&!aligned){
@@ -328,9 +362,10 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     panel.style.width=geometry.width+'px';panel.style.maxHeight=geometry.maxHeight+'px';
     panel.style.left=geometry.left+'px';panel.style.top=geometry.top+'px';panel.style.transform=geometry.transform??'';
     panel.dataset.placement=geometry.placement;panel.style.visibility='visible';
-    if(geometry.scrollTop!==undefined){list.scrollTop=geometry.scrollTop;scroll=list.scrollTop;if(options.virtual)renderRows(true);}
+    if(geometry.scrollTop!==undefined)list.scrollTop=geometry.scrollTop;
+    if(virtualEnabled()){scroll=list.scrollTop;renderRows(true);}
   }
-  function releasePosition(){aligned=undefined;stopViewport?.();stopVisibility?.();observer?.disconnect();stopViewport=stopVisibility=undefined;observer=undefined;}
+  function releasePosition(){aligned=undefined;stopViewport?.();stopVisibility?.();observer?.disconnect();stopViewport=stopVisibility=undefined;observer=undefined;measuredRow=measuredLabel=null;}
   function showPanel(){
     panel.hidden=false;panel.style.visibility='hidden';
     // Measure the intrinsic popup width anew on each opening, not the prior anchor's width.
@@ -345,7 +380,8 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(typeof panel.showPopover==='function'&&!panel.matches(':popover-open'))panel.showPopover();
     stopViewport=listenToViewport(view!,position,event=>{if(!event.composedPath().includes(panel))position();},position,[trigger]);
     stopVisibility=observeAnchorVisibility(trigger,()=>close(false));
-    if(view!.ResizeObserver){observer=new view!.ResizeObserver(position);observer.observe(trigger);observer.observe(panel);}
+    if(view!.ResizeObserver){observer=new view!.ResizeObserver(position);observer.observe(trigger);observer.observe(panel);observer.observe(list);observeVirtualRow();}
+    measureVirtualHeight();
     if(options.variant==='typeahead'&&options.alignItemWithTrigger!==false&&virtualEnabled()){
       const selectedIndex=rows.findIndex(row=>selected().includes(row.value));
       if(selectedIndex>=0){
@@ -362,7 +398,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     // A closed popup has no active descendant. Release the rendered rows
     // (including consumer-rendered images) instead of retaining hidden DOM.
     for(const target of [trigger,search])target.removeAttribute('aria-activedescendant');
-    list.replaceChildren();renderedWindow=undefined;scroll=0;list.scrollTop=0;
+    list.replaceChildren();renderedWindow=undefined;measuredMinimum=0;scroll=0;list.scrollTop=0;
   }
   function close(restore=true){
     if(!controller.getSnapshot().open)return;
