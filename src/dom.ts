@@ -430,7 +430,10 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
       const itemHeight=virtualItemHeight();
       if(virtualEnabled()){
         const top=(index+(hasEmptyRow()?1:0))*itemHeight;
-        if(top<list.scrollTop)list.scrollTop=top;else if(top+itemHeight>list.scrollTop+list.clientHeight)list.scrollTop=Math.max(0,top+itemHeight-list.clientHeight);
+        const style=view!.getComputedStyle(list);
+        const padding=(Number.parseFloat(style.paddingTop)||0)+(Number.parseFloat(style.paddingBottom)||0);
+        const containerHeight=Math.max(0,list.clientHeight-padding);
+        if(top<list.scrollTop)list.scrollTop=top;else if(top+itemHeight>list.scrollTop+containerHeight)list.scrollTop=Math.max(0,top+itemHeight-containerHeight);
         scroll=list.scrollTop;
       }
       renderRows(false,true);

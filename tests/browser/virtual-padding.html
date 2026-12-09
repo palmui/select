@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" data-palm-theme="midnight">
+<meta charset="utf-8">
+<title>Native virtual select viewport padding</title>
+<style>
+#native-padding-audit { width:280px; padding:12px; }
+#native-padding-audit .dropdown-options {
+  box-sizing:border-box; height:360px; max-height:360px; flex:none;
+  padding-top:var(--audit-top); padding-bottom:var(--audit-bottom);
+}
+#native-padding-audit .palm-ui-selectbox-option {
+  font-size:14px; line-height:20px; padding-block:4px; border-block-width:0;
+}
+</style>
+<body><main id="native-padding-audit"></main><script type="module">
+import '@palmui/tokens/palm.css'
+import '../../styles/index.css'
+import {mountSelect} from '../../dist/index.js'
+const params=new URLSearchParams(location.search)
+const nullable=params.get('nullable')==='true'
+const host=document.getElementById('native-padding-audit')
+host.style.setProperty('--audit-top',Number(params.get('top'))+'px')
+host.style.setProperty('--audit-bottom',Number(params.get('bottom'))+'px')
+const options=Array.from({length:10000},(_,value)=>({value,label:'Row '+value}))
+const changes=[]
+const binding=mountSelect(host,{
+  label:'Virtual padding',placeholder:'No selection',options,variant:'typeahead',
+  virtual:true,itemHeight:32,nullable,alignItemWithTrigger:false,
+  modelValue:nullable?null:0,onChange:value=>changes.push(value),
+})
+window.paddingAudit={changes,destroy:()=>binding.destroy()}
+document.body.dataset.ready='true'
+</script></body></html>
