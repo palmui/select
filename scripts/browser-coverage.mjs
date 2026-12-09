@@ -45,7 +45,7 @@ export async function summarizeBrowserCoverage(captures, distRoot, outputRoot) {
     // Report the JS actually served by Vite, not speculative TypeScript line
     // mappings. Replace the source map directive without shifting offsets.
     const source = group.source.replace(/\/\/[#@]\s*sourceMappingURL=[^\r\n]*/g, match => ' '.repeat(match.length));
-    const { result } = v8Coverage.mergeProcessCov(group.profiles);
+    const { result } = v8Coverage.mergeProcessCovs(group.profiles);
     if (result.length !== 1) throw new Error('Cannot merge V8 coverage: ' + key);
     const target = resolve(outputRoot, 'served', key);
     await mkdir(resolve(target, '..'), { recursive: true });
