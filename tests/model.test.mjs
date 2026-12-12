@@ -23,6 +23,7 @@ test('keyboard navigation skips disabled options and never escapes array bounds'
  assert.equal(findNextEnabledIndex(rows,-1,1),1);
  assert.equal(findNextEnabledIndex(rows,-1,-1),3);
  assert.equal(findNextEnabledIndex(rows,1,1),3);
+ assert.equal(findNextEnabledIndex(rows,3,-1),1);
  assert.equal(findNextEnabledIndex(rows,3,1),3);
  assert.equal(findNextEnabledIndex([{disabled:true}],-1,1),-1);
 });
