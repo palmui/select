@@ -28,6 +28,19 @@ test('virtual rows are bounded at beginning, end and invalid measurements',()=>{
  assert.deepEqual(virtualWindow(100,20,100,0,2),{startIndex:0,endIndex:9,offsetY:0,totalHeight:2000});
  assert.deepEqual(virtualWindow(100,20,100,5000,2),{startIndex:95,endIndex:100,offsetY:1900,totalHeight:2000});
  const w=virtualWindow(0,NaN,NaN,NaN,NaN);assert.equal(w.endIndex,0);assert.equal(w.totalHeight,0);
+ for(const invalid of [NaN,Infinity,-Infinity])for(const measurement of [1,2,3,4]){
+  const input=[100,20,100,30,2];input[measurement]=invalid;
+  const result=virtualWindow(...input),context=`measurement=${measurement}, value=${String(invalid)}`;
+  for(const key of ['startIndex','endIndex','offsetY','totalHeight'])assert.ok(Number.isFinite(result[key]),context+' '+key);
+  assert.ok(Number.isInteger(result.startIndex)&&Number.isInteger(result.endIndex),context);
+  assert.ok(0<=result.startIndex&&result.startIndex<=result.endIndex&&result.endIndex<=100,context);
+  assert.ok(0<=result.offsetY&&result.offsetY<=result.totalHeight,context);
+  if(measurement!==1){
+   assert.equal(result.totalHeight,2000,context);
+   assert.equal(result.offsetY,result.startIndex*20,context);
+  }
+ }
+
 });
 test('cascade index includes complete paths and rejects actual cycles',()=>{
  const leaf={value:'leaf'},root={value:'root',children:[leaf]};
