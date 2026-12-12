@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, test-audit]
   pull_request:
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
       - run: npm install --ignore-scripts --no-save "$RUNNER_TEMP/palmui-core-0.1.0.tgz" "$RUNNER_TEMP/palmui-tokens-0.1.0.tgz"
       - name: Run unit tests and report compiled module coverage
         run: npm run test:coverage
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
       - name: Measure browser code coverage independently of lifecycle tests
         run: npm run test:browser:coverage

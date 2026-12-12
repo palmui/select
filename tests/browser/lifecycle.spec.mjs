@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 
-test('first and repeated native select teardown release listeners and do not retain DOM wrappers',async({page})=>{
+test('first and repeated native select teardown release listeners and do not retain DOM wrappers',{tag:'@chromium-cdp'},async({page})=>{
  test.setTimeout(30000);
  await page.goto('/tests/browser/fixture.html');
  await expect(page.locator('body')).toHaveAttribute('data-ready','true');
