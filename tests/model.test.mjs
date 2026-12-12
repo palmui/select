@@ -118,6 +118,15 @@ test('render keys and exported equality agree with numeric selection identity',(
  assert.equal(selectValueKey(-0),selectValueKey(0));
  assert.notEqual(selectValueKey(NaN),selectValueKey('NaN'));
  assert.notEqual(selectValueKey(0),selectValueKey('0'));
+ const identityCases=[
+  [NaN,NaN,true],[-0,0,true],[1,1,true],['same','same',true],
+  [0,1,false],[1,2,false],[NaN,0,false],[NaN,1,false],
+  [0,'0',false],[1,'1',false],[NaN,'NaN',false],['a','b',false],
+ ];
+ for(const [left,right,equal] of identityCases){
+  assert.equal(sameSelectValue(left,right),equal);
+  assert.equal(selectValueKey(left)===selectValueKey(right),equal);
+ }
 });
 
 test('virtual window covers partially visible trailing rows with zero overscan',()=>{
