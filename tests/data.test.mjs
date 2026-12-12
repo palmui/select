@@ -75,11 +75,13 @@ test('synchronous abort observer cannot overwrite a newer reentrant query',async
  data.destroy();
 });
 test('destroy blocks reentrant reset from abort and terminal state observers',async()=>{
- const data=createSelectData(x=>x);let calls=0;
+ const data=createSelectData(x=>x);let calls=0,abortAttempts=0,terminalAttempts=0;
  const reset=()=>data.reset({active:true,loader:async()=>{calls++;return {data:[9]}}});
- data.reset({active:true,loader:({signal})=>{signal.addEventListener('abort',reset);return new Promise(()=>{});}});
- data.subscribe(()=>{if(!data.getSnapshot().isLoading)reset();});
+ data.reset({active:true,loader:({signal})=>{signal.addEventListener('abort',()=>{abortAttempts++;reset();});return new Promise(()=>{});}});
+ data.subscribe(()=>{if(!data.getSnapshot().isLoading){terminalAttempts++;reset();}});
  data.destroy();await turn();assert.equal(calls,0);assert.equal(data.getSnapshot().isLoading,false);assert.deepEqual(data.getSnapshot().items,[]);
+ assert.ok(abortAttempts>0,'the abort observer must attempt a reset');
+ assert.ok(terminalAttempts>0,'the terminal state observer must attempt a reset');
 });
 test('throwing subscribers cannot strand asynchronous loading or retry',async()=>{
  const errors=[],seen=[],failure=new Error('render failed'),data=createSelectData(x=>x,error=>errors.push(error));
