@@ -90,6 +90,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   const scope=createCleanupScope();
   let options={...initial}, disposed=false, opening=false, lastOpen=false, query='', highlight=-1, scroll=0;
   let stopViewport:Cleanup|undefined, stopVisibility:Cleanup|undefined, observer:ResizeObserver|undefined;
+  let resizeFrame:number|undefined;
   const metadata=new Map<SelectValue,NativeSelectOption>();
   const suppliedMetadata=new Map<SelectValue,NativeSelectOption>();
   const optionMetadata=(key:SelectValue)=>metadata.get(key)??suppliedMetadata.get(key);
@@ -371,7 +372,16 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(geometry.scrollTop!==undefined)list.scrollTop=geometry.scrollTop;
     if(virtualEnabled()){scroll=list.scrollTop;renderRows(true);}
   }
-  function releasePosition(){aligned=undefined;stopViewport?.();stopVisibility?.();observer?.disconnect();stopViewport=stopVisibility=undefined;observer=undefined;measuredRow=measuredLabel=null;}
+  function scheduleObservedPosition(){
+    if(resizeFrame!==undefined||disposed||!controller.getSnapshot().open)return;
+    // Replacing observed rows during delivery can leave notifications pending.
+    // Apply that layout work in the next rendering frame instead.
+    resizeFrame=view!.requestAnimationFrame(()=>{resizeFrame=undefined;position();});
+  }
+  function releasePosition(){
+    if(resizeFrame!==undefined){view!.cancelAnimationFrame(resizeFrame);resizeFrame=undefined;}
+    aligned=undefined;stopViewport?.();stopVisibility?.();observer?.disconnect();stopViewport=stopVisibility=undefined;observer=undefined;measuredRow=measuredLabel=null;
+  }
   function showPanel(){
     panel.hidden=false;panel.style.visibility='hidden';
     // Measure the intrinsic popup width anew on each opening, not the prior anchor's width.
@@ -386,7 +396,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(typeof panel.showPopover==='function'&&!panel.matches(':popover-open'))panel.showPopover();
     stopViewport=listenToViewport(view!,position,event=>{if(!event.composedPath().includes(panel))position();},position,[trigger]);
     stopVisibility=observeAnchorVisibility(trigger,()=>close(false));
-    if(view!.ResizeObserver){observer=new view!.ResizeObserver(position);observer.observe(trigger);observer.observe(panel);observer.observe(list);observeVirtualRow();}
+    if(view!.ResizeObserver){observer=new view!.ResizeObserver(scheduleObservedPosition);observer.observe(trigger);observer.observe(panel);observer.observe(list);observeVirtualRow();}
     measureVirtualHeight();
     if(options.variant==='typeahead'&&options.alignItemWithTrigger!==false&&virtualEnabled()){
       const selectedIndex=rows.findIndex(row=>selected().includes(row.value));
