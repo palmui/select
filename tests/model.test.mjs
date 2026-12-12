@@ -182,6 +182,11 @@ test('replacing controller options preserves active identity and clears removed 
  c.setOptions([{value:NaN,label:'Disabled',disabled:true}]);
  assert.equal(c.getSnapshot().highlightedIndex,-1);
  c.setOptions([{value:NaN,label:'Restored'}]);c.highlight(1);
+ assert.equal(c.getSnapshot().highlightedIndex,0);
+ c.setOptions([]);
+ assert.deepEqual(c.getSnapshot().options,[]);
+ assert.equal(c.getSnapshot().highlightedIndex,-1);
+ c.setOptions([{value:NaN,label:'Restored'}]);c.highlight(1);
  c.search('different query');assert.equal(c.getSnapshot().highlightedIndex,-1);
  c.destroy();
 });
