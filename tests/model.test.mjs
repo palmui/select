@@ -6,6 +6,8 @@ test('nested access follows own fields, never inherited values or arrays',()=>{
  assert.equal(getNestedValue(Object.create({id:3}),'id'),undefined);
  assert.equal(getNestedValue({items:[1]},'items.0'),undefined);
  assert.equal(getNestedValue({},'constructor'),undefined);
+ assert.equal(getNestedValue({constructor:{id:5}},'constructor.id'),5);
+ for(const value of [0,false,'',null])assert.equal(getNestedValue({item:{id:value}},'item.id'),value);
 });
 test('selection preserves order, deduplicates values and toggles only the current result set',()=>{
  assert.deepEqual(normalizeSelection([1,1,'1']),[1,'1']);
