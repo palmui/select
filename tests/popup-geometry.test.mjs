@@ -22,7 +22,17 @@ test('selected overlay balances scroll and preserves selected center at viewport
  }
 });
 test('tiny viewport yields finite bounded nonnegative geometry',()=>{
- const p=selectPopupGeometry({anchor:{left:1,top:0,width:100,height:20},viewport:{left:0,top:0,width:4,height:3},alignSelected:true,selected:{contentCenter:12,contentHeight:20}});
- assert.ok(p.width>=0&&p.maxHeight>=0);
- for(const key of ['left','top','width','maxHeight'])assert.ok(Number.isFinite(p[key]));
+ for(const origin of [{left:0,top:0},{left:20,top:40}]){
+  const viewport={...origin,width:4,height:3},contentHeight=20;
+  const p=selectPopupGeometry({anchor:{left:origin.left+1,top:origin.top,width:100,height:20},viewport,alignSelected:true,selected:{contentCenter:12,contentHeight}});
+  assert.ok(p.width>=0&&p.maxHeight>=0);
+  for(const key of ['left','top','width','maxHeight'])assert.ok(Number.isFinite(p[key]));
+  assert.ok(p.left>=viewport.left);
+  assert.ok(p.left+p.width<=viewport.left+viewport.width);
+  assert.ok(p.top>=viewport.top);
+  assert.ok(p.top+p.maxHeight<=viewport.top+viewport.height);
+  assert.ok(Number.isFinite(p.scrollTop)&&p.scrollTop>=0);
+  assert.ok(p.scrollTop<=contentHeight-p.maxHeight);
+  assert.equal(p.transform,undefined);
+ }
 });
