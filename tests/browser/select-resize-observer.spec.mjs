@@ -74,10 +74,19 @@ test(`virtual select retires pending resize work on ${action}`, async ({ page })
       const trigger = host.querySelector('button[role="combobox"]');
       const panel = host.querySelector('[popover]');
       const list = host.querySelector('[role="listbox"]');
-      const label = list.querySelector('.option-label');
-      const initialHeight = label.getBoundingClientRect().height;
       let probe;
       try {
+        // A visible row can still precede the opening observer's position
+        // frame. Let that frame run before observing a replaceable label.
+        await new Promise(resolve => {
+          probe = new ResizeObserver(() => {
+            probe.disconnect();
+            requestAnimationFrame(resolve);
+          });
+          probe.observe(list);
+        });
+        const label = list.querySelector('.option-label');
+        const initialHeight = label.getBoundingClientRect().height;
         // A consumer's real observer retires the control after its own
         // observer has received the typography change, before the next frame.
         await new Promise(resolve => {
