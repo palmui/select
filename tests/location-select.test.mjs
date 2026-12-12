@@ -20,6 +20,14 @@ test('country matching uses English aliases, accent folding, exact ISO codes and
  assert.equal(normalizeLocationSearch('  CAFÉ − '),'cafe -');
 });
 
+test('country search matches the supplied localized name independently of English aliases', () => {
+ const rows = Object.freeze([
+  {code:'DE',name:'Германия',callingCode:'+49'},
+  {code:'ES',name:'Испания',callingCode:'+34'},
+ ].map(row => Object.freeze({...row,keywords:countrySearchKeywords(row.name,row.code)})));
+ assert.deepEqual(searchCountryOptions(' ГЕРМАНИЯ ',rows,row=>row),[rows[0]]);
+});
+
 test('timezone aliases are canonicalized and invalid zones are skipped without changing submitted IDs',()=>{
  const entries=timeZoneEntries(['UTC','Etc/UTC','Asia/Calcutta','Asia/Kolkata','invalid/zone'],'en',false);
  assert.equal(entries.length,2);
