@@ -104,20 +104,20 @@ test('throwing subscribers cannot strand asynchronous loading or retry',async()=
 });
 
 test('failed reset preserves an active request and its snapshot',async()=>{
- const data=createSelectData(x=>{if(x==='bad')throw Error('invalid key');return x;}),task=deferred();let signal;
+ const failure=Error('invalid key'),data=createSelectData(x=>{if(x==='bad')throw failure;return x;}),task=deferred();let signal;
  data.reset({active:true,items:[1],loader:ctx=>{signal=ctx.signal;return task.promise}});
  const before=data.getSnapshot();
- assert.throws(()=>data.reset({active:false,items:['bad']}),/invalid key/);
+ assert.throws(()=>data.reset({active:false,items:['bad']}),error=>error===failure&&/invalid key/.test(error.message));
  assert.equal(data.getSnapshot(),before);assert.equal(signal.aborted,false);
  task.resolve({data:[2]});await turn();assert.deepEqual(data.getSnapshot().items,[2]);assert.equal(data.getSnapshot().isLoading,false);
  data.destroy();
 });
 test('failed reset retains a failed pagination cursor for retry',async()=>{
- let attempts=0;const data=createSelectData(x=>{if(x==='bad')throw Error('invalid key');return x;});
+ let attempts=0;const failure=Error('invalid key'),data=createSelectData(x=>{if(x==='bad')throw failure;return x;});
  const next=async()=>{if(++attempts===1)throw Error('offline');return {data:[2]};};
  data.reset({active:true,loader:async()=>({data:[1],next})});await turn();await data.loadMore();
  const before=data.getSnapshot();assert.equal(before.error.message,'offline');
- assert.throws(()=>data.reset({active:false,items:['bad']}),/invalid key/);assert.equal(data.getSnapshot(),before);
+ assert.throws(()=>data.reset({active:false,items:['bad']}),error=>error===failure&&/invalid key/.test(error.message));assert.equal(data.getSnapshot(),before);
  await data.retry();assert.deepEqual(data.getSnapshot().items,[1,2]);assert.equal(data.getSnapshot().error,null);assert.equal(attempts,2);data.destroy();
 });
 test('a reentrant reset during seed indexing takes precedence',()=>{
