@@ -41,6 +41,7 @@ test('destroy aborts requests, releases subscribers and ignores late completion'
  const data=createSelectData(x=>x);const pending=deferred();let signal;let notifications=0;
  data.subscribe(()=>notifications++);
  data.reset({active:true,loader:ctx=>{signal=ctx.signal;return pending.promise}});
+  assert.ok(notifications>0,'the live request must notify its subscriber');
  data.destroy();assert.ok(signal.aborted);const after=notifications;
  pending.resolve({data:[3]});await turn();assert.equal(notifications,after);assert.deepEqual(data.getSnapshot().items,[]);
  assert.equal(data.getSnapshot().isLoading,false);
