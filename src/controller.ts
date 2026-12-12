@@ -11,7 +11,7 @@ const selectionRevisions=new WeakMap<SelectController,()=>number>();
 /** @internal Monotonic selection writes, including explicit equal-value writes. */
 export function selectRevision(controller:SelectController):number|undefined{return selectionRevisions.get(controller)?.();}
 export function createSelectController(initial:SelectionOptions={}):SelectController {
-  let options={...initial},disposed=false,revision=0;
+  let options={...initial},disposed=false,revision=0,configurationRevision=0;
   const selection=(value:ModelValue|undefined)=>{const values=normalizeSelection(value);return Object.freeze(options.multiple?values:values.slice(0,1));};
   const store=createStore<SelectionState>(Object.freeze({open:false,query:'',highlightedIndex:-1,selected:selection(initial.modelValue),options:Object.freeze([...(initial.options??[])])}));
   function publish(patch:Partial<SelectionState>){if(!disposed)store.setSnapshot(Object.freeze({...store.getSnapshot(),...patch}));}
@@ -34,7 +34,27 @@ export function createSelectController(initial:SelectionOptions={}):SelectContro
   function blocked(){return disposed||options.disabled;}
   const controller:SelectController={
     getSnapshot:store.getSnapshot,subscribe:store.subscribe,setValue,setOptions,close,
-    configure(next){if(disposed)return;options={...next};if(next.disabled)close();if(!options.multiple&&store.getSnapshot().selected.length>1)setValue(store.getSnapshot().selected[0]??null);if(next.options)setOptions(next.options);if(next.modelValue!==undefined)setValue(next.modelValue);},
+    configure(next){
+      if(disposed)return;
+      const observedConfiguration=configurationRevision;
+      let expectedSelectionRevision=revision;
+      const configured={...next};
+      if(disposed||configurationRevision!==observedConfiguration)return;
+      const version=++configurationRevision;
+      const current=()=>!disposed&&configurationRevision===version;
+      options=configured;
+      if(configured.disabled)close();
+      if(!current())return;
+      if(!configured.multiple&&store.getSnapshot().selected.length>1){
+        expectedSelectionRevision++;
+        setValue(store.getSnapshot().selected[0]??null);
+      }
+      if(!current())return;
+      if(configured.options)setOptions(configured.options);
+      if(!current())return;
+      // Only normalization belongs to this operation; observer value writes win.
+      if(configured.modelValue!==undefined&&revision===expectedSelectionRevision)setValue(configured.modelValue);
+    },
     show(){if(!blocked()&&!store.getSnapshot().open)publish({open:true,query:'',highlightedIndex:-1});},
     search(query){if(!blocked()&&store.getSnapshot().open)publish({query,highlightedIndex:-1});},
     highlight(direction){if(!blocked()&&store.getSnapshot().open){const s=store.getSnapshot();publish({highlightedIndex:findNextEnabledIndex(s.options,s.highlightedIndex,direction)});}},
