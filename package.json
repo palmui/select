@@ -49,7 +49,7 @@
     "prepack": "npm run build",
     "test:browser": "playwright test",
     "serve": "vite --host 127.0.0.1 --port 5174 --strictPort",
-    "test:browser:coverage": "node --test tests/coverage-report.test.mjs && node scripts/run-browser-coverage.mjs"
+    "test:browser:coverage": "node --test tests/coverage-report.test.mjs tests/browser-coverage-manifest.test.mjs && node scripts/run-browser-coverage.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3",
