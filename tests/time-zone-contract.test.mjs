@@ -42,6 +42,13 @@ test('timezone aliases preserve requested values and search by localized names',
   assert.equal(timeZoneFilter('')(row), true);
 });
 
+test('localized time uses each explicit instant when reusing an entry', () => {
+  const entry = timeZoneEntry('UTC', 'en-GB', true);
+  assert.ok(entry);
+  assert.equal(timeZoneRow(entry, Date.UTC(2026, 6, 15, 13, 7), false).time, '13:07');
+  assert.equal(timeZoneRow(entry, Date.UTC(2026, 6, 16, 23, 4), false).time, '23:04');
+});
+
 test('offset groups combine zones with equal offsets and retain original values', () => {
   const entries = timeZoneEntries(['Asia/Tokyo', 'Asia/Seoul', 'Europe/London', 'UTC'], 'en', false);
   const rows = entries.map(entry => timeZoneRow(entry, summer, true));
