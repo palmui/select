@@ -544,6 +544,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
       if(reload)indexMetadata();
       if(previous.variant!==options.variant||previous.multiple!==options.multiple)close(false);
       controller.configure({multiple:options.multiple,disabled:options.disabled,toggleSelect:options.toggleSelect??options.variant!=='typeahead',nullable:options.nullable,onChange(value){options.onChange?.(value);root.dispatchEvent(new view!.Event('change',{bubbles:true}));}});
+      // Resolve the effective height before model/data publications can render.
+      // This avoids rebasing the anchor through an intermediate, rounded grid.
+      if(controller.getSnapshot().open)measureVirtualHeight();
       if(Object.hasOwn(next,'modelValue'))controller.setValue(next.modelValue??null);
       if(reload){aligned=undefined;cascade=[];load();}
       else if(previous.search!==options.search)syncRows();
