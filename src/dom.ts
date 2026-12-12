@@ -3,7 +3,7 @@ import { selectPopupGeometry, type SelectPopupAlignment } from './popup-geometry
 import { activeElementInTree, canRestoreFocus, createCleanupScope, listenFormReset, listenOutsideInteraction, listenToViewport, observeAnchorVisibility, viewportBounds, type Cleanup } from '@palmui/core';
 import { createSelectController, selectRevision, type SelectController, type SelectionOption } from './controller.js';
 import { createSelectData, type AsyncOptionsFn, type SelectLoadContext } from './data.js';
-import { findNextEnabledIndex, createCascadeIndex, normalizeSelection, sameSelectValue, virtualWindow, type ModelValue, type SelectValue } from './model.js';
+import { findNextEnabledIndex, createCascadeIndex, normalizeSelection, sameSelectValue, selectValueKey, virtualWindow, type ModelValue, type SelectValue } from './model.js';
 
 export interface NativeSelectOption extends SelectionOption { readonly group?: string | undefined }
 export interface NativeCascadeOption extends NativeSelectOption { readonly children?: readonly NativeCascadeOption[] | undefined }
@@ -104,15 +104,11 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   const baseline=normalizeSelection(initial.modelValue);
   const messages=()=>({search:'Поиск…',back:'Назад',selectCurrent:'Выбрать',clear:'Очистить выбор',selectAll:'Выбрать все',deselectAll:'Снять выбор',loading:'Загрузка…',empty:'Нет вариантов',error:'Не удалось загрузить варианты.',retry:'Повторить загрузку',more:'Загрузить ещё',required:'Выберите значение.',...Object.fromEntries(Object.entries(options.labels??{}).filter(([,value])=>value!==undefined))}) as Required<NativeSelectLabels>;
   const el=<K extends keyof HTMLElementTagNameMap>(tag:K,cls='')=>{const node=doc.createElement(tag);node.className=cls;return node;};
-  const tree=host.getRootNode() as Document|ShadowRoot;
-  // Every generated descendant shares this prefix. Reserve the whole
-  // namespace so caller IDs cannot redirect list, option or group IDREFs.
-  let id:string;do{id='palm-ui-native-select-'+ ++sequence;}while(tree.getElementById(id)||tree.querySelector(`[id^="${id}-"]`));
   const root=el('div','palm-ui-selectbox'), label=el('label','palm-ui-selectbox-label');
   const trigger=el('button','palm-ui-selectbox-trigger'), valueText=el('span','palm-ui-selectbox-text'), chevron=el('span','chevron-icon');
-  trigger.type='button';trigger.id=id;trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');
+  trigger.type='button';trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');
   const glyph=(name:Parameters<typeof selectGlyph>[1],size:number)=>selectGlyph(doc,name,size);
-  trigger.setAttribute('aria-controls',id+'-list');label.htmlFor=id;chevron.append(glyph('chevron-down',18));chevron.setAttribute('aria-hidden','true');
+  chevron.append(glyph('chevron-down',18));chevron.setAttribute('aria-hidden','true');
   const prefix=el('span','palm-ui-selectbox-prefix');prefix.hidden=true;prefix.setAttribute('aria-hidden','true');
   trigger.append(prefix,valueText,chevron);
   const control=el('div','palm-ui-native-select-control'),clear=el('button','palm-ui-native-select-clear clear-btn');
@@ -120,10 +116,10 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   const panel=el('div','palm-ui-selectbox-dropdown'), searchBox=el('div','dropdown-search'), search=el('input','search-input');
   panel.setAttribute('popover','manual');panel.hidden=true;panel.style.cssText='margin:0;inset:auto;visibility:hidden';
   search.type='search';search.placeholder='Поиск…';search.setAttribute('aria-label','Поиск');search.setAttribute('role','combobox');
-  search.setAttribute('aria-haspopup','listbox');search.setAttribute('aria-controls',id+'-list');
+  search.setAttribute('aria-haspopup','listbox');
   const searchIcon=glyph('search',16);searchIcon.setAttribute('class','search-icon');searchBox.append(searchIcon,search);
   const back=el('button','cascade-back');back.type='button';back.textContent='Назад';back.hidden=true;
-  const list=el('ul','dropdown-options');list.id=id+'-list';list.setAttribute('role','listbox');
+  const list=el('ul','dropdown-options');list.setAttribute('role','listbox');
   const status=el('div','dropdown-empty');status.setAttribute('role','status');
   const more=el('button','dropdown-action');more.type='button';more.hidden=true;
   const parentAction=el('button','cascade-select-current dropdown-action');parentAction.type='button';parentAction.hidden=true;
@@ -131,6 +127,31 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   panel.append(searchBox,back,parentAction,list,status,more,all);
   const native=el('select','palm-ui-sr-only');native.tabIndex=-1;native.setAttribute('aria-hidden','true');
   root.append(label,control,panel,native);
+  let ownedNodes=new Map<string,HTMLElement>([['trigger',trigger],['list',list]]),ownedIds=new Map<string,string>();
+  let optionNodes=new Map<number,HTMLElement>();
+  let groupLabels=new Map<HTMLElement,HTMLElement>();
+  function syncOwnedIds(next=ownedNodes){
+    // Release old IDs before reuse so an owned node cannot mask a caller's ID.
+    // The completed presentation content is already attached at this point.
+    for(const node of ownedNodes.values())node.removeAttribute('id');
+    const tree=host.isConnected?host.getRootNode() as Document|ShadowRoot:{
+      getElementById(id:string){
+        // Updates may run while the caller has temporarily detached the host.
+        const local=host.getRootNode() as DocumentFragment|Element;
+        if('getElementById' in local)return local.getElementById(id);
+        return local.id===id?local:local.querySelector(`[id="${id}"]`);
+      },
+    },nextIds=new Map<string,string>();
+    for(const [key,node] of next){
+      let id=ownedIds.get(key);
+      if(!id||tree.getElementById(id)){do{id='palm-ui-native-select-'+ ++sequence;}while(tree.getElementById(id));}
+      node.id=id;nextIds.set(key,id);
+    }
+    ownedNodes=next;ownedIds=nextIds;
+    label.htmlFor=trigger.id;
+    for(const target of [trigger,search])target.setAttribute('aria-controls',list.id);
+    for(const [group,heading] of groupLabels)group.setAttribute('aria-labelledby',heading.id);
+  }
   const data=createSelectData<NativeSelectOption>(item=>item.value);
   const controller=createSelectController({
     multiple:initial.multiple,disabled:initial.disabled,toggleSelect:initial.toggleSelect??initial.variant!=='typeahead',nullable:initial.nullable,
@@ -261,10 +282,11 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
       list.setAttribute('aria-busy',String(state.isLoading||state.isLoadingMore));
     }
     const fragment=doc.createDocumentFragment();
+    const nextOwned=new Map<string,HTMLElement>([['trigger',trigger],['list',list]]),nextOptions=new Map<number,HTMLElement>(),nextGroups=new Map<HTMLElement,HTMLElement>();
     const spacer=(height:number)=>{const node=el('li');node.setAttribute('role','presentation');node.setAttribute('aria-hidden','true');node.style.height=height+'px';return node;};
     if(empty){
       const node=el('li','palm-ui-selectbox-option'),isSelected=values.size===0;
-      node.id=id+'-option-empty';node.dataset.index='-1';node.dataset.emptyOption='';
+      nextOwned.set('empty',node);nextOptions.set(-1,node);node.dataset.index='-1';node.dataset.emptyOption='';
       node.setAttribute('role','option');node.setAttribute('aria-label',emptyLabel());
       node.setAttribute('aria-selected',String(isSelected));
       node.setAttribute('aria-posinset','1');node.setAttribute('aria-setsize',String(rows.length+1));
@@ -276,17 +298,20 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     }
     if(useVirtual)fragment.append(spacer(window.offsetY));
     let group:string|undefined, container:ParentNode=fragment;
+    const occurrences=new Map<string,number>();
     for(let i=window.startIndex;i<window.endIndex;i++){
       const item=rows[i]!;
+      const valueKey=selectValueKey(item.value),occurrence=occurrences.get(valueKey)??0,rowKey=valueKey+':'+occurrence;
+      occurrences.set(valueKey,occurrence+1);
       if(item.group!==group){
         group=item.group;
         if(group){const section=el('li','palm-ui-selectbox-option-section');section.setAttribute('role','presentation');
-          const heading=el('div','palm-ui-selectbox-group-label');heading.textContent=group;heading.id=id+'-group-'+i;
-          const members=el('ul','palm-ui-selectbox-option-group');members.setAttribute('role','group');members.setAttribute('aria-labelledby',heading.id);
+          const heading=el('div','palm-ui-selectbox-group-label');heading.textContent=group;nextOwned.set('group:'+rowKey,heading);
+          const members=el('ul','palm-ui-selectbox-option-group');members.setAttribute('role','group');nextGroups.set(members,heading);
           section.append(heading,members);fragment.append(section);container=members;
         }else container=fragment;
       }
-      const node=el('li','palm-ui-selectbox-option');node.id=id+'-option-'+i;node.dataset.index=String(i);node.setAttribute('role','option');
+      const node=el('li','palm-ui-selectbox-option');nextOwned.set('option:'+rowKey,node);nextOptions.set(i,node);node.dataset.index=String(i);node.setAttribute('role','option');
       node.setAttribute('aria-label',item.label);node.setAttribute('aria-selected',String(values.has(item.value)));node.setAttribute('aria-disabled',String(!!item.disabled));
       node.setAttribute('aria-posinset',String(i+1+(empty?1:0)));node.setAttribute('aria-setsize',String(rows.length+(empty?1:0)));
       node.classList.toggle('is-selected',values.has(item.value));node.classList.toggle('is-disabled',!!item.disabled);node.classList.toggle('is-highlighted',i===highlight);
@@ -298,9 +323,10 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     }
     if(useVirtual)fragment.append(spacer((rows.length-window.endIndex)*itemHeight));
     list.replaceChildren(fragment);
+    optionNodes=nextOptions;groupLabels=nextGroups;syncOwnedIds(nextOwned);
     if(anchorTop!==undefined){list.scrollTop=anchorTop;scroll=list.scrollTop;}
     observeVirtualRow();
-    const active=empty&&highlight===-1?id+'-option-empty':highlight>=window.startIndex&&highlight<window.endIndex?id+'-option-'+highlight:null;
+    const active=optionNodes.get(highlight)?.id;
     for(const target of [trigger,search]){if(active&&controller.getSnapshot().open)target.setAttribute('aria-activedescendant',active);else target.removeAttribute('aria-activedescendant');}
     if(scrollOnly||highlightOnly)return;
     const labels=messages();
@@ -347,7 +373,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     renderContent(valueText,chosen.length?options.renderSelection?.(chosen,renderContext):undefined,fallback);
     valueText.classList.toggle('is-placeholder',!labels.length);
     syncNative();
-    if(open)renderRows();
+    if(open)renderRows();else syncOwnedIds();
   }
   function position(){
     if(!controller.getSnapshot().open||disposed)return;
@@ -414,7 +440,10 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     // A closed popup has no active descendant. Release the rendered rows
     // (including consumer-rendered images) instead of retaining hidden DOM.
     for(const target of [trigger,search])target.removeAttribute('aria-activedescendant');
-    list.replaceChildren();renderedWindow=undefined;measuredMinimum=0;scroll=0;list.scrollTop=0;
+    list.replaceChildren();optionNodes.clear();groupLabels.clear();
+    ownedNodes=new Map<string,HTMLElement>([['trigger',trigger],['list',list]]);
+    for(const key of ownedIds.keys())if(key!=='trigger'&&key!=='list')ownedIds.delete(key);
+    renderedWindow=undefined;measuredMinimum=0;scroll=0;list.scrollTop=0;
   }
   function close(restore=true,previous=activeElementInTree(root)){
     if(!controller.getSnapshot().open)return;
@@ -455,7 +484,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
         scroll=list.scrollTop;
       }
       renderRows(false,true);
-      const node=list.querySelector<HTMLElement>('#'+id+'-option-'+index);
+      const node=optionNodes.get(index);
       if(node&&list.contains(node)){const box=node.getBoundingClientRect(),bounds=list.getBoundingClientRect();if(box.top<bounds.top)list.scrollTop-=bounds.top-box.top;else if(box.bottom>bounds.bottom)list.scrollTop+=box.bottom-bounds.bottom;}
     }else{
       if(hasEmptyRow()){list.scrollTop=0;scroll=0;}
