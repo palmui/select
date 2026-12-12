@@ -104,7 +104,9 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
   const messages=()=>({search:'Поиск…',back:'Назад',selectCurrent:'Выбрать',clear:'Очистить выбор',selectAll:'Выбрать все',deselectAll:'Снять выбор',loading:'Загрузка…',empty:'Нет вариантов',error:'Не удалось загрузить варианты.',retry:'Повторить загрузку',more:'Загрузить ещё',required:'Выберите значение.',...Object.fromEntries(Object.entries(options.labels??{}).filter(([,value])=>value!==undefined))}) as Required<NativeSelectLabels>;
   const el=<K extends keyof HTMLElementTagNameMap>(tag:K,cls='')=>{const node=doc.createElement(tag);node.className=cls;return node;};
   const tree=host.getRootNode() as Document|ShadowRoot;
-  let id:string;do{id='palm-ui-native-select-'+ ++sequence;}while(tree.getElementById(id));
+  // Every generated descendant shares this prefix. Reserve the whole
+  // namespace so caller IDs cannot redirect list, option or group IDREFs.
+  let id:string;do{id='palm-ui-native-select-'+ ++sequence;}while(tree.getElementById(id)||tree.querySelector(`[id^="${id}-"]`));
   const root=el('div','palm-ui-selectbox'), label=el('label','palm-ui-selectbox-label');
   const trigger=el('button','palm-ui-selectbox-trigger'), valueText=el('span','palm-ui-selectbox-text'), chevron=el('span','chevron-icon');
   trigger.type='button';trigger.id=id;trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');
