@@ -9,7 +9,19 @@ async function geometry(list,nullable){
     const padding=Number.parseFloat(style.paddingTop)||0
     const top=element.getBoundingClientRect().top+element.clientTop
     const scroll=element.scrollTop,viewport=element.clientHeight
-    const positions=new Map(rows.map(row=>[Number(row.dataset.index),row.getBoundingClientRect()]))
+    const positions=new Map(),duplicates=[],invalid=[],heightMismatches=[]
+    for(const row of rows){
+      const index=Number(row.dataset.index),rect=row.getBoundingClientRect()
+      if(!Number.isInteger(index)||index<0||index>=10000){invalid.push(row.dataset.index);continue}
+      if(positions.has(index))duplicates.push(index)
+      else positions.set(index,rect)
+      if(Math.abs(rect.height-height)>0.25)heightMismatches.push(index)
+    }
+    const unexpected=[...positions].filter(([index,rect])=>{
+      const offset=padding+(index+(nullable?1:0))*height
+      return (offset+height<=scroll||offset>=scroll+viewport)
+        &&Math.min(rect.bottom,top+viewport)-Math.max(rect.top,top)>0.25
+    }).map(([index])=>index)
     const anchor=[...positions].find(([,rect])=>rect.top<=top&&rect.bottom>top)
     const missing=[],misplaced=[]
     // Independent interval oracle based on rendered geometry, not virtualWindow.
@@ -21,7 +33,7 @@ async function geometry(list,nullable){
       else if(Math.abs(rect.top-top+scroll-offset)>0.25)misplaced.push(i)
     }
     return {height,anchor:anchor?.[0],fraction:anchor?(top-anchor[1].top)/height:null,
-      missing,misplaced,count:rows.length,scroll}
+      missing,misplaced,duplicates,invalid,heightMismatches,unexpected,count:rows.length,scroll}
   },nullable)
 }
 
@@ -54,6 +66,8 @@ for(const nullable of [false,true]){
               const state=await geometry(list,nullable)
               return !!state&&state.anchor===100&&Math.abs(state.scroll-position)<=1
                 &&state.missing.length===0&&state.misplaced.length===0
+                &&state.duplicates.length===0&&state.invalid.length===0
+                &&state.heightMismatches.length===0&&state.unexpected.length===0
             }).toBe(true)
             const initial=await geometry(list,nullable)
             for(const [size,font,expectedHeight] of sequence){
@@ -63,6 +77,8 @@ for(const nullable of [false,true]){
                 return !!state&&state.height===expectedHeight&&state.anchor===100&&state.fraction!==null
                   &&Math.abs(state.fraction-initial.fraction)*expectedHeight<=1.5
                   &&state.missing.length===0&&state.misplaced.length===0&&state.count<60
+                  &&state.duplicates.length===0&&state.invalid.length===0
+                  &&state.heightMismatches.length===0&&state.unexpected.length===0
               }).toBe(true)
               expect(await page.evaluate(()=>window.heightAudit.selection())).toEqual(nullable?[]:[0])
               expect(await page.evaluate(()=>window.heightAudit.changes)).toEqual([])
