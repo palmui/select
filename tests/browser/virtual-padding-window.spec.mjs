@@ -14,13 +14,23 @@ async function coverage(list,nullable){
       const offset=padding+(i+(nullable?1:0))*height
       if(offset+height>scroll&&offset<scroll+viewport)expected.push(i)
     }
-    const positions=new Map(rows.map(row=>[Number(row.dataset.index),row.getBoundingClientRect()]))
+    const positions=new Map(),duplicates=[],invalid=[],heightMismatches=[]
+    for(const row of rows){
+      const index=Number(row.dataset.index),rect=row.getBoundingClientRect()
+      if(!Number.isInteger(index)||index<0||index>=10000){invalid.push(row.dataset.index);continue}
+      if(positions.has(index))duplicates.push(index)
+      else positions.set(index,rect)
+      if(Math.abs(rect.height-height)>0.25)heightMismatches.push(index)
+    }
+    const expectedSet=new Set(expected)
+    const unexpected=[...positions].filter(([index,rect])=>!expectedSet.has(index)
+      &&Math.min(rect.top+rect.height,top+viewport)-Math.max(rect.top,top)>0.25).map(([index])=>index)
     const missing=expected.filter(i=>!positions.has(i))
     const misplaced=expected.filter(i=>{
       const rect=positions.get(i)
       return rect&&Math.abs(rect.top-top+scroll-(padding+(i+(nullable?1:0))*height))>0.25
     })
-    return {missing,misplaced,count:rows.length,height,expected:expected.length,scroll}
+    return {missing,misplaced,duplicates,invalid,heightMismatches,unexpected,count:rows.length,height,expected:expected.length,scroll}
   },nullable)
 }
 for(const nullable of [false,true]){
@@ -41,6 +51,8 @@ for(const nullable of [false,true]){
           const value=await coverage(list,nullable)
           return !!value&&Math.abs(value.scroll-position)<=1&&value.expected>0
             &&value.missing.length===0&&value.misplaced.length===0&&value.count<80
+            &&value.duplicates.length===0&&value.invalid.length===0
+            &&value.heightMismatches.length===0&&value.unexpected.length===0
         }).toBe(true)
       }
       await page.evaluate(()=>window.paddingAudit.destroy())
