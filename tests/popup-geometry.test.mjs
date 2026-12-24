@@ -26,3 +26,8 @@ test('tiny viewport yields finite bounded nonnegative geometry',()=>{
  assert.ok(p.width>=0&&p.maxHeight>=0);
  for(const key of ['left','top','width','maxHeight'])assert.ok(Number.isFinite(p[key]));
 });
+
+test('Select geometry is the exact shared Core implementation',async()=>{
+ const {popupGeometry}=await import('@palmui/core');
+ assert.equal(selectPopupGeometry,popupGeometry);
+});
