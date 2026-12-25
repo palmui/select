@@ -458,6 +458,14 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     if(event.key==='Tab')return;
     // Footer and cascade actions retain their native button activation.
     if(event.target!==trigger&&event.target!==search)return;
+    // Arrow keys pan an overflowing fixed-row list. Preserve search caret
+    // movement and selections until the corresponding edge is reached.
+    if(!options.cascadeOptions&&virtualEnabled()&&!event.shiftKey&&(event.key==='ArrowLeft'||event.key==='ArrowRight')&&list.scrollWidth>list.clientWidth){
+      const right=event.key==='ArrowRight';
+      const edge=event.target===search&&view!.getComputedStyle(search).direction==='rtl'?!right:right;
+      const atEdge=event.target!==search||search.selectionStart===search.selectionEnd&&search.selectionStart===(edge?search.value.length:0);
+      if(atEdge){const before=list.scrollLeft;list.scrollLeft+=Math.max(1,list.clientWidth/2)*(right?1:-1);if(list.scrollLeft!==before){event.preventDefault();return;}}
+    }
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const direction=event.key==='ArrowDown'?1:-1;const first=findNextEnabledIndex(rows,-1,1);setHighlight(direction===-1&&hasEmptyRow()&&highlight===first?-1:findNextEnabledIndex(rows,highlight,direction));return;}
     if((event.key==='Home'||event.key==='End')&&event.target!==search){event.preventDefault();setHighlight(event.key==='Home'&&hasEmptyRow()?-1:findNextEnabledIndex(rows,event.key==='Home'?-1:rows.length,event.key==='Home'?1:-1));return;}
     if(event.key==='Enter'||event.key===' '&&event.target!==search){event.preventDefault();choose(highlight);return;}

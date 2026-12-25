@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" data-palm-theme="midnight">
+<head><meta charset="utf-8"><title>Select long labels</title><style>body{margin:0;padding:24px;color:var(--palm-color-text-primary);background:var(--palm-color-bg-canvas)}#host{width:min(380px,100%);margin-block:16px}</style></head>
+<body><button id="before" type="button">Before</button><div id="host"></div><button id="after" type="button">After</button>
+<script type="module">
+import {mountSelect} from '../../dist/index.js';
+import '@palmui/tokens/palm.css';import '../../styles/index.css';
+const params=new URLSearchParams(location.search),multiple=false,changes=[];
+document.documentElement.dataset.palmTheme='midnight';
+document.documentElement.dir=params.has('rtl')?'rtl':'ltr';
+document.querySelector('#host').style.width=params.has('wide')?'640px':'260px';
+const prefix=params.has('unbroken')?'departmentoperationsandserviceteam.example.':'Common department operations and service team — ';
+const entries=[{label:prefix+'Alpha',value:'a'},{label:prefix+'Beta',value:'b'},...Array.from({length:params.has('virtual')?38:0},(_,i)=>({label:'Short '+i,value:'short-'+i}))];
+
+const binding=mountSelect(document.querySelector('#host'),{label:'Choice',options:entries,modelValue:'a',multiple,virtual:params.has('virtual'),...(params.has('typeahead')?{variant:'typeahead',appearance:'borderless',nullable:false}:{}),searchable:params.has('search'),clearable:false,showSelectAll:false,onChange:value=>changes.push(structuredClone(value))});
+window.api={changes,entries};document.body.dataset.ready='true';
+</script></body></html>

@@ -74,7 +74,14 @@
 .palm-ui-selectbox .search-input::placeholder { color: var(--palm-select-muted); }
 .palm-ui-selectbox .dropdown-options { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; min-block-size: 0; flex: 1; margin: 0; padding: var(--palm-space-1); list-style: none; }
 /* The virtual renderer owns the scroll anchor when its row grid changes. */
-.palm-ui-selectbox .dropdown-options.is-virtual { overflow-anchor: none; }
+.palm-ui-selectbox .dropdown-options.is-virtual {
+  overflow-anchor: none;
+  /* Keep the fixed row grid. An overflowing inline track is scrollable
+     instead of hiding the identifying end of an option's name. */
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr);
+  align-content: start;
+}
 .palm-ui-selectbox-option { display: flex; align-items: center; gap: var(--palm-space-2); min-inline-size: 0; box-sizing: border-box; min-block-size: var(--palm-space-8); padding: var(--palm-space-1) var(--palm-space-2); border-radius: var(--palm-radius-xs); font-size: var(--palm-font-size-sm); color: var(--palm-select-foreground); cursor: pointer; list-style: none; }
 .palm-ui-selectbox-option:is(:hover, .is-highlighted) { background: var(--palm-select-option-hover); }
 .palm-ui-selectbox-option:focus-visible { outline: none; box-shadow: none; }
@@ -83,7 +90,8 @@
   .palm-ui-selectbox-option.is-selected:is(:hover, .is-highlighted) { background: var(--palm-select-option-hover); }
 }
 .palm-ui-selectbox-option.is-disabled { opacity: .5; cursor: not-allowed; background: transparent; }
-.palm-ui-selectbox .option-label { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palm-ui-selectbox .option-label { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.palm-ui-selectbox .dropdown-options.is-virtual .option-label { min-inline-size: max-content; white-space: nowrap; overflow-wrap: normal; }
 .palm-ui-selectbox :is(.option-check, .option-icon, .tag-icon, .group-icon) { display: inline-flex; align-items: center; flex-shrink: 0; }
 .palm-ui-selectbox .select-all-footer { display: flex; flex-shrink: 0; padding: var(--palm-space-1); }
 .palm-ui-selectbox .select-all { box-sizing: border-box; inline-size: 100%; justify-content: center; min-block-size: var(--palm-space-8); border: 0; background: var(--palm-tone-soft); background: color-mix(in srgb, var(--palm-tone-fill) 14%, transparent); font-family: inherit; cursor: pointer; }
