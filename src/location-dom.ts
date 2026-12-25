@@ -111,6 +111,7 @@ export function mountCountrySelect(host: HTMLElement, options: NativeCountrySele
     modelValue:options.modelValue,options:rows,selectedOptions:[...metadata.values()],virtual:true,toggleSelect:false,
     search:(query,items)=>searchCountryOptions(query,items,item=>item as CountryRow),
     renderOption:(option,{document})=>render(option as CountryRow,document,false),
+    prefixAriaHidden:prefix!=='code'&&prefix!=='calling-code',
     renderPrefix:(selected,{document})=>{
       if(prefix==='none')return;
       const raw=metadata.get(String(selected[0]?.value??''));
@@ -160,6 +161,7 @@ export function mountTimeZoneSelect(host: HTMLElement, options: NativeTimeZoneSe
     searchable:options.searchable??true,toggleSelect:false,virtual:groupBy==='none'&&!showTime,itemHeight:56,
     search:(query,rows)=>{const matches=timeZoneFilter(query);return rows.filter(row=>matches(row as ZoneRow));},
     renderOption:(option,{document})=>render(option as ZoneRow,document,false),
+    prefixAriaHidden:prefix!=='offset',
     renderPrefix:(selected,{document})=>{
       if(prefix==='none')return;
       const row=selected[0];

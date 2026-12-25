@@ -38,6 +38,8 @@ export interface NativeSelectOptions {
   renderSelection?: ((options:readonly NativeSelectOption[],context:NativeSelectionRenderContext)=>NativeSelectContent)|undefined;
   /** Optional noninteractive leading content, including when no value is selected. */
   renderPrefix?: ((options:readonly NativeSelectOption[],context:NativeSelectionRenderContext)=>NativeSelectContent)|undefined;
+  /** Prefixes are decorative by default. Set false only for meaningful text not repeated by renderSelection. */
+  prefixAriaHidden?: boolean|undefined;
   alignItemWithTrigger?: boolean|undefined;
   labels?: NativeSelectLabels | undefined;
   appearance?: 'subtle' | 'filled' | 'transparent' | 'transparent-strong' | 'borderless' | 'borderless-raised' | undefined;
@@ -341,6 +343,7 @@ export function mountSelect(host:HTMLElement, initial:NativeSelectOptions={}):Na
     const renderContext={document:doc,values:selected()};
     renderContent(prefix,typeaheadMode?undefined:options.renderPrefix?.(chosen,renderContext),'');
     prefix.hidden=!prefix.childNodes.length;
+    prefix.setAttribute('aria-hidden',String(options.prefixAriaHidden!==false));
     renderContent(valueText,chosen.length?options.renderSelection?.(chosen,renderContext):undefined,fallback);
     valueText.classList.toggle('is-placeholder',!labels.length);
     syncNative();

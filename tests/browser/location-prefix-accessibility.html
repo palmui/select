@@ -1,0 +1,14 @@
+<!doctype html><html lang="en" data-palm-theme="midnight"><head><meta charset="utf-8"><title>Location selected value accessibility</title></head><body>
+<button id="before" type="button">Before</button><form id="form"><div id="host" style="width:260px"></div></form><button id="after" type="button">After</button>
+<script type="module">
+import '@palmui/tokens/palm.css';
+import '../../styles/index.css';
+import {mountCountrySelect,mountTimeZoneSelect,mountSelect} from '../../dist/index.js';
+const p=new URLSearchParams(location.search),locale=p.get('locale')||'en',prefix=p.get('prefix')||'none',disabled=p.has('disabled'),showMetadata=!p.has('hideMetadata'),changes=[];
+document.documentElement.lang=locale;
+const ru=locale==='ru',host=document.querySelector('#host'),common={label:'Location',name:'location',disabled,clearable:false,onChange:value=>changes.push(value)};
+const country=p.get('kind')==='country',generic=p.get('kind')==='generic';
+const countries=[{code:'ES',name:ru?'Испания':'Spain',callingCode:'+34'},{code:'FR',name:ru?'Франция':'France',callingCode:'+33'}];
+const binding=generic?mountSelect(host,{...common,options:[{label:'Value',value:'v'}],modelValue:'v',renderPrefix:()=> 'Decorative'}):country?mountCountrySelect(host,{...common,locale,prefix,countries,modelValue:'ES',showFlag:false,showCountryCode:showMetadata,showCallingCode:showMetadata}):mountTimeZoneSelect(host,{...common,locale,prefix,modelValue:'Europe/Paris',timeZones:['Europe/Paris','Europe/London'],suggestedZones:['Europe/Paris'],groupBy:'region',detect:false,showOffset:showMetadata,showTime:true,date:new Date('2026-07-01T12:00:00Z')});
+window.api={binding,changes,countries};document.body.dataset.ready='true';
+</script></body></html>
