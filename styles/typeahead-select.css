@@ -23,9 +23,11 @@
 .palm-ui-selectbox[data-variant="typeahead"]:is(.palm-ui-field-appearance--transparent, .palm-ui-field-appearance--transparent-strong) { --palm-select-popup-background: var(--palm-field-background-card); }
 .palm-ui-selectbox[data-variant="typeahead"] .palm-ui-selectbox-option { min-block-size: var(--palm-space-8); padding: var(--palm-space-1) var(--palm-space-2); }
 .palm-ui-selectbox[data-variant="typeahead"] .option-check svg { inline-size: var(--palm-space-4); block-size: var(--palm-space-4); }
-.palm-ui-selectbox[data-variant="typeahead"]:is(.palm-ui-field-appearance--borderless, .palm-ui-field-appearance--borderless-raised)
-  .palm-ui-selectbox-option:is(:hover, .is-highlighted):not(.is-disabled) {
-  background: var(--palm-ui-select-popup-hover, var(--palm-field-appearance-background-focus));
+@media not all and (forced-colors: active) {
+  .palm-ui-selectbox[data-variant="typeahead"]:is(.palm-ui-field-appearance--borderless, .palm-ui-field-appearance--borderless-raised)
+    .palm-ui-selectbox-option:is(:hover, .is-highlighted):not(.is-disabled) {
+    background: var(--palm-ui-select-popup-hover, var(--palm-field-appearance-background-focus));
+  }
 }
 @media (forced-colors: active) {
   .palm-ui-selectbox[data-variant="typeahead"] .palm-ui-selectbox-hitbox { border-color: CanvasText; }

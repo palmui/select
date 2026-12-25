@@ -79,7 +79,9 @@
 .palm-ui-selectbox-option:is(:hover, .is-highlighted) { background: var(--palm-select-option-hover); }
 .palm-ui-selectbox-option:focus-visible { outline: none; box-shadow: none; }
 .palm-ui-selectbox-option.is-selected { background: transparent; color: var(--palm-select-foreground); }
-.palm-ui-selectbox-option.is-selected:is(:hover, .is-highlighted) { background: var(--palm-select-option-hover); }
+@media not all and (forced-colors: active) {
+  .palm-ui-selectbox-option.is-selected:is(:hover, .is-highlighted) { background: var(--palm-select-option-hover); }
+}
 .palm-ui-selectbox-option.is-disabled { opacity: .5; cursor: not-allowed; background: transparent; }
 .palm-ui-selectbox .option-label { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palm-ui-selectbox :is(.option-check, .option-icon, .tag-icon, .group-icon) { display: inline-flex; align-items: center; flex-shrink: 0; }
@@ -127,7 +129,10 @@
   .palm-ui-selectbox .search-input { background: Field; color: FieldText; }
   .palm-ui-selectbox .search-input:focus-visible { outline: var(--palm-control-indicator-width) solid Highlight; outline-offset: calc(var(--palm-control-indicator-width) * -1); }
   .palm-ui-selectbox-option.is-highlighted, .palm-ui-selectbox-option:focus-visible, .palm-ui-selectbox .cascade-item-content:focus-visible { outline: var(--palm-control-indicator-width) solid Highlight; outline-offset: calc(var(--palm-control-indicator-width) * -1); }
-  .palm-ui-selectbox-option.is-selected { background: Highlight; color: HighlightText; }
+  .palm-ui-selectbox-option:is(.is-highlighted, :focus-visible) { outline-color: CanvasText; }
+  /* Invert the system canvas pair for selection; keep an independent focus ring. */
+  .palm-ui-selectbox-option.is-selected { background: CanvasText; color: Canvas; }
+  .palm-ui-selectbox-option.is-selected:is(.is-highlighted, :focus-visible) { outline-color: Canvas; }
 }
 .palm-ui-selectbox .tag-overflow { flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .palm-ui-selectbox .tag-overflow[hidden] { display: none; }
